@@ -830,6 +830,20 @@ class SyncClockRequest(BaseModel):
     timestamp: float
 
 
+# Setting the system clock needs CAP_SYS_TIME in the *initial* user namespace.
+# A container's own --cap-add can't supply that from inside an unprivileged
+# container (an unprivileged LXC maps root to an unprivileged host uid), so this
+# only ever succeeds on the Pi, where the api container runs against the host
+# kernel. Report something the operator can act on instead of raw `date` stderr.
+CLOCK_SET_DENIED_DETAIL = (
+    "This host cannot set its system clock: the API container has no CAP_SYS_TIME "
+    "in the initial user namespace (the usual case inside an unprivileged LXC / "
+    "container). Clock sync works on the Pi deployment; on a dev machine set the "
+    "time on the host (or use a privileged LXC). Race timing is unaffected - lap "
+    "times come from Layer 1 counters, not the wall clock."
+)
+
+
 @app.post("/admin/sync-clock")
 def sync_clock(body: SyncClockRequest):
     ts = body.timestamp
@@ -838,7 +852,10 @@ def sync_clock(body: SyncClockRequest):
     try:
         subprocess.run(["date", "-s", f"@{ts:.3f}"], check=True, capture_output=True)
     except subprocess.CalledProcessError as e:
-        raise HTTPException(status_code=500, detail=f"Failed to set clock: {e.stderr.decode()}")
+        stderr = (e.stderr or b"").decode(errors="replace").strip()
+        if "not permitted" in stderr.lower():
+            raise HTTPException(status_code=403, detail=CLOCK_SET_DENIED_DETAIL)
+        raise HTTPException(status_code=500, detail=f"Failed to set clock: {stderr}")
     return {"ok": True, "timestamp": time_module.time()}
 
 

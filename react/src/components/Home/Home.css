@@ -160,7 +160,7 @@
 }
 
 .clock-modal-btn {
-    background: #e84040;
+    background: #1a7fd4;
     border: none;
     border-radius: 10px;
     color: #fff;
@@ -172,8 +172,22 @@
     align-self: stretch;
 }
 
-.clock-modal-btn:hover:not(:disabled) { background: #c83030; }
+.clock-modal-btn:hover:not(:disabled) { background: #1a6aab; }
 .clock-modal-btn:disabled { background: #555; cursor: not-allowed; }
+
+.clock-modal-skip {
+    align-self: center;
+    background: none;
+    border: none;
+    color: #888;
+    cursor: pointer;
+    font-size: 14px;
+    padding: 4px;
+    text-decoration: underline;
+}
+
+.clock-modal-skip:hover:not(:disabled) { color: #ccc; }
+.clock-modal-skip:disabled { cursor: not-allowed; opacity: 0.5; }
 
 .clock-modal-error {
     color: #e84040;

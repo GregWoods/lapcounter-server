@@ -15,6 +15,7 @@ function Home() {
     const [clockDiff, setClockDiff] = useState(0);
     const [clockSyncing, setClockSyncing] = useState(false);
     const [clockError, setClockError] = useState(null);
+    const [clockDismissed, setClockDismissed] = useState(false);
 
     useEffect(() => {
         fetch(`${API_URL}/admin/clock`)
@@ -61,7 +62,7 @@ function Home() {
                 <Link to="/meetings" className="home-button"><CalendarDays /><span>Meetings &amp; Sessions</span></Link>
             </nav>
 
-            {clockModalShown && (
+            {clockModalShown && !clockDismissed && (
                 <div className="clock-modal-overlay">
                     <div className="clock-modal">
                         <p className="clock-modal-title">Pi clock out of sync</p>
@@ -86,6 +87,13 @@ function Home() {
                         </p>
                         <button className="clock-modal-btn" onClick={handleClockSync} disabled={clockSyncing}>
                             {clockSyncing ? 'Syncing…' : 'Sync Pi clock to this device'}
+                        </button>
+                        <button
+                            className="clock-modal-skip"
+                            onClick={() => setClockDismissed(true)}
+                            disabled={clockSyncing}
+                        >
+                            Not now
                         </button>
                         {clockError && <p className="clock-modal-error">{clockError}</p>}
                     </div>
