@@ -35,9 +35,13 @@ def get_drivers_for_next_race_sql(dbsession, race_session_id: int):
                 RANDOM() as random_value
             FROM
                 drivers d
-            LEFT JOIN
-                -- This meeting's row only: a driver in two meetings would otherwise
-                -- appear twice, with every count below doubled.
+            JOIN
+                -- This meeting's drivers only (#19). A driver with no meeting_drivers row
+                -- isn't in this meeting and has no display name: a LEFT JOIN brought them
+                -- back with driver_name NULL, and building DriverWithLane then 500'd every
+                -- caller (PATCH /lanes, regenerate, auto-end...). This meeting's row only,
+                -- too: a driver in two meetings would otherwise appear twice, with every
+                -- count below doubled.
                 meeting_drivers md ON d.id = md.driver_id
                     AND md.meeting_id = (SELECT meeting_id FROM sessions WHERE id = :session_id)
             LEFT JOIN
