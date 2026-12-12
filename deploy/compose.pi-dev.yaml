@@ -1,0 +1,48 @@
+# Fast-iteration overlay for the race Pi: copied to /opt/lapcounter/compose.override.yaml
+# by `deploy/pi-dev.ps1 -Setup`. Compose loads an override file automatically, so every
+# `docker compose` command on the Pi (deploy.ps1's included) runs the code synced into
+# /opt/lapcounter/src instead of the code baked into the images.
+#
+# The images still supply everything else: Python and its packages, nginx. A change to a
+# requirements.txt or a Dockerfile still needs the full build (deploy.ps1).
+#
+# ⚠️ While this file exists, a freshly pulled image's code is ignored. `pi-dev.ps1 -Off`
+# removes it and recreates the containers on their images.
+#
+# Mounts replace the image's code folder wholesale, so sync before the first `up`.
+
+services:
+  api:
+    volumes:
+      # car_images stays mounted at /usr/src/app/media/cars, on top of this one.
+      - ./src/api/app:/usr/src/app
+      - ./src/database/migrations:/usr/src/database/migrations:ro
+
+  migrate:
+    volumes:
+      - ./src/api/app:/usr/src/app
+      - ./src/database/migrations:/usr/src/database/migrations:ro
+
+  lapdata:
+    volumes:
+      - ./src/lapdata:/app
+
+  ble:
+    volumes:
+      - ./src/ble:/app
+
+  dbwriter:
+    volumes:
+      - ./src/dbwriter:/app
+
+  gpio-lane1:
+    volumes:
+      - ./src/gpio:/app
+
+  gpio-lane2:
+    volumes:
+      - ./src/gpio:/app
+
+  react:
+    volumes:
+      - ./src/react-dist:/usr/share/nginx/html:ro
