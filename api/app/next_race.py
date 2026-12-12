@@ -328,6 +328,8 @@ def get_session_for_results(dbsession):
 
 
 def compute_session_state(races) -> str:
+    # An Abandoned race (#124) was replaced by another, so it says nothing about progress.
+    races = [r for r in races if r.state != 'Abandoned']
     if not races:
         return 'NotStarted'
     if all(r.state == 'Finished' for r in races):
@@ -384,11 +386,17 @@ def load_pending_race(dbsession):
     # Recalculate race_number from current DB state so it stays accurate regardless
     # of when the pending race was created. Also counts earlier NotStarted (queued)
     # races so numbers stay correct when multiple races are queued in advance.
+    # ⚠️ "Earlier" is queue order, (race_number, id), not id alone: a restarted race's
+    # replacement (#124) is the newest row but sits at the head with the abandoned race's
+    # number, and an Abandoned race isn't counted, so the replacement keeps that number.
     preceding_count = len(dbsession.exec(
         select(Race).where(
             Race.session_id == pending_race.session_id,
             (Race.state.in_(['Finished', 'Running'])) |
-            ((Race.state == 'NotStarted') & (Race.id < pending_race.id))
+            ((Race.state == 'NotStarted') & (
+                (Race.race_number < pending_race.race_number) |
+                ((Race.race_number == pending_race.race_number) & (Race.id < pending_race.id))
+            ))
         )
     ).all())
     correct_number = preceding_count + 1
@@ -520,6 +528,7 @@ def _build_race_setup(dbsession, race):
     return NextRaceSetup(
         race_id=race.id,
         race_number=race.race_number or 1,
+        replaces_race_id=race.replaces_race_id,
         session_number=session_number,
         count_first_crossing=count_first_crossing,
         lane_assignments=lane_assignments,

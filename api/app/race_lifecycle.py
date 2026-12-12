@@ -9,7 +9,9 @@ plan_reconcile() is the decision and is DB-free, so it is unit-tested on its own
 (test_race_lifecycle.py). The rules, all from #79:
 
 - **Monotonic only.** NotStarted -> Running -> Finished, never backwards, so a stale
-  "Running, race 5" can't reopen a race that was finished.
+  "Running, race 5" can't reopen a race that was finished. Abandoned (#124, Restart Race)
+  is the other terminal state, reached from NotStarted or Running; abandon_race() queues
+  a replacement in the same transaction.
 - **Narrow finish rule.** A race is finished only when race_state says Finished for that
   race, or when a *different* race is under way (so the old one must have ended).
   Nothing is inferred from an empty, NotStarted or Offline state: lapdata publishes one
@@ -30,8 +32,8 @@ from typing import Optional
 
 from sqlmodel import Session, select
 
-from model import DriverRace, Race, RaceSession, SessionDriver
-from next_race import get_drivers_for_next_race_sql, remove_pending_races
+from model import DriverRace, Race, RaceSession, RaceWithdrawal, SessionDriver
+from next_race import _lane_to_car_map, get_drivers_for_next_race_sql, remove_pending_races
 
 logger = logging.getLogger('uvicorn.error')
 
@@ -52,12 +54,16 @@ def plan_reconcile(race_state: dict, msg_race_db_state: Optional[str],
     the order to apply them: ('finish', race_id) or ('start', race_id, started_at)."""
     state = race_state.get('state')
     race_id = race_state.get('race_id')
-    if race_id is None or state not in UNDER_WAY_STATES + ('Finished',):
+    if race_id is None or state not in UNDER_WAY_STATES + ('Finished', 'Abandoned'):
         return []
-    # Not a race the DB knows (a reseeded database), or one it has already finished: the
-    # message is stale, and must not be used to finish anything else either.
+    # Not a race the DB knows (a reseeded database), or one it has already finished or
+    # abandoned: the message is stale, and must not be used to finish anything else either.
     if msg_race_db_state not in ('NotStarted', 'Running'):
         return []
+    # Restart Race (#124): terminal like Finished, but it says nothing about any other
+    # race, and it is never a start (an abandoned race has no result to keep).
+    if state == 'Abandoned':
+        return [('abandon', race_id)]
 
     actions = []
     if state in UNDER_WAY_STATES:
@@ -125,6 +131,9 @@ def reconcile(dbsession: Session, race_state: dict) -> list[tuple]:
         if action[0] == 'finish':
             finish_race(dbsession, action[1])
             logger.info(f"race_state: race {action[1]} finished")
+        elif action[0] == 'abandon':
+            replacement = abandon_race(dbsession, action[1])
+            logger.info(f"race_state: race {action[1]} abandoned, replaced by race {replacement}")
         else:
             start_race(dbsession, action[1], action[2])
             logger.info(f"race_state: race {action[1]} started")
@@ -202,6 +211,47 @@ def start_race(dbsession: Session, race_id: int, started_at: Optional[float]) ->
         dbsession.add(session)
     dbsession.commit()
     return True
+
+
+def abandon_race(dbsession: Session, race_id: int) -> Optional[int]:
+    """Restart Race (#124): -> Abandoned, and a replacement with the same lineup takes its
+    place at the head of the queue. Returns the replacement's id (None if there is none).
+
+    The abandoned race keeps its driver_laps and race_penalties for traceability, and
+    counts for nothing, because everything that counts reads Finished races. The
+    replacement gets the same race_number, so it is "Race 3" again and sorts ahead of the
+    rest of the queue, and the same drivers on the same lanes. Cars come from the
+    session's current lane mapping, like any queued race, so a car swapped to fix a bad
+    start is raced. A withdrawal on the abandoned race moves to the replacement: the
+    driver is still out of it, and it becomes a skip when that one finishes.
+
+    One transaction, so the replacement exists whenever the race reads Abandoned; that is
+    what lapdata waits for. Idempotent: an abandoned race is left alone. No replacement
+    if the session has already ended (nothing may be queued in a Finished session)."""
+    race = dbsession.get(Race, race_id)
+    if not race:
+        return None
+    existing = dbsession.exec(select(Race).where(Race.replaces_race_id == race_id)).first()
+    if race.state == 'Abandoned':
+        return existing.id if existing else None
+    race.state = 'Abandoned'
+    dbsession.add(race)
+    session = dbsession.get(RaceSession, race.session_id)
+    replacement = None
+    if session is not None and session.state != 'Finished':
+        lane_to_car = _lane_to_car_map(dbsession, session)
+        replacement = Race(state='NotStarted', session_id=race.session_id,
+                           race_number=race.race_number, replaces_race_id=race.id)
+        dbsession.add(replacement)
+        dbsession.flush()
+        for dr in dbsession.exec(select(DriverRace).where(DriverRace.race_id == race.id)).all():
+            dbsession.add(DriverRace(driver_id=dr.driver_id, race_id=replacement.id,
+                                     car_id=lane_to_car.get(dr.lane, dr.car_id), lane=dr.lane))
+        for w in dbsession.exec(select(RaceWithdrawal).where(RaceWithdrawal.race_id == race.id)).all():
+            dbsession.add(RaceWithdrawal(race_id=replacement.id, driver_id=w.driver_id))
+            dbsession.delete(w)
+    dbsession.commit()
+    return replacement.id if replacement else None
 
 
 def finish_race(dbsession: Session, race_id: int) -> bool:

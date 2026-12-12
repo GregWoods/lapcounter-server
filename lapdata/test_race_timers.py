@@ -608,3 +608,62 @@ def test_reload_lineup_never_touches_a_running_race(lapdata, monkeypatch):
     assert lapdata.race.race_id == 1
     assert lapdata.race.state == 'Running'
     assert lapdata.published == []
+
+
+# --- Restart Race (#124) ---
+
+def test_restart_abandons_a_running_race_and_stops_the_cars(lapdata):
+    control('yellow')
+    control('restart', race_id=1)
+    assert lapdata.race.state == 'Abandoned'
+    assert lapdata.published[-1]['state'] == 'Abandoned'
+    assert lapdata.published[-1]['power_pct'] == 0
+    assert lapdata.published[-1]['yellow_seconds_left'] is None
+    assert all(t.cancelled for t in lapdata.timers)
+
+
+def test_restart_during_the_start_lights_just_stages_the_race_again(lapdata):
+    lapdata.race.state = 'ArmedForStart'
+    control('restart', race_id=1)
+    assert lapdata.race.state == 'NotStarted'
+    assert lapdata.race.race_id == 1
+
+
+def test_restart_from_a_stale_page_naming_another_race_is_ignored(lapdata):
+    control('restart', race_id=7)
+    assert lapdata.race.state == 'Running'
+    assert lapdata.published == []
+
+
+@pytest.mark.parametrize('state', ['NotStarted', 'Finished', 'Abandoned'])
+def test_restart_needs_a_race_that_has_started(lapdata, state):
+    lapdata.race.state = state
+    control('restart')
+    assert lapdata.race.state == state
+    assert lapdata.published == []
+
+
+@pytest.mark.parametrize('command', ['prepare', 'end', 'resume'])
+def test_an_abandoned_race_waits_for_its_replacement(lapdata, command):
+    """Nothing may stage the next race, finish this one, or set it Running meanwhile."""
+    control('restart')
+    lapdata.published.clear()
+    control(command)
+    assert lapdata.race.state == 'Abandoned'
+    assert lapdata.race.race_id == 1
+    assert lapdata.published == []
+
+
+def test_the_replacement_is_staged_once_the_api_has_queued_it(lapdata, monkeypatch):
+    control('restart')
+    # The API hasn't seen Abandoned yet: the head is the race after this one.
+    monkeypatch.setattr(tsl, 'fetch_pending_race', lambda: {**PENDING, 'race_id': 3, 'race_number': 2})
+    tsl._stage_replacement()
+    assert lapdata.race.state == 'Abandoned' and lapdata.race.race_id == 1
+
+    monkeypatch.setattr(tsl, 'fetch_pending_race', lambda: {**PENDING, 'race_id': 4, 'replaces_race_id': 1})
+    tsl._stage_replacement()
+    assert lapdata.race.state == 'NotStarted'
+    assert lapdata.race.race_id == 4
+    assert lapdata.published[-1]['race_id'] == 4
+    assert lapdata.published[-1]['power_pct'] == 100

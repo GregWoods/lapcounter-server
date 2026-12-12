@@ -130,7 +130,9 @@ class Race(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     session_id: Optional[int] = Field(default=None, foreign_key="sessions.id")
     race_number: Optional[int] = Field(default=None)
-    state: str          # 'NotStarted', 'Running', 'Finished'
+    state: str          # 'NotStarted', 'Running', 'Finished', 'Abandoned' (#124)
+    # On a restarted race's replacement: the race the operator abandoned (#124).
+    replaces_race_id: Optional[int] = Field(default=None, foreign_key="races.id")
     # Lights-out instant, from lapdata's race_start_time. Written tz-aware (UTC), so it
     # needs an explicit sa_column: a bare `Optional[datetime]` maps to TIMESTAMP WITHOUT
     # TIME ZONE, which doesn't match the schema's TIMESTAMPTZ.

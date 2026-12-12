@@ -583,14 +583,16 @@ def handle_race_control(data: dict):
     exactly then.
     """
     command = data.get('command')
-    if _power_hold is not None and command in ('prepare', 'arm', 'start', 'yellow', 'safety_car', 'resume', 'end', 'pause'):
+    if _power_hold is not None and command in ('prepare', 'arm', 'start', 'yellow', 'safety_car', 'resume', 'end', 'pause', 'restart'):
         # A connection is down, so a Resume from a page that hasn't noticed must not put
         # the cars back on track with nothing counting. They stay stopped until lapdata
         # reports the race stopped (see _power_hold).
-        if command != 'pause':
+        if command not in ('pause', 'restart'):
             logger.warning(f"race_control {command} ignored: cars held stopped ({_power_hold})")
         return
-    if command == 'pause':
+    # 'restart' (#124) stops the cars at once too: it is often a pile-up. lapdata's
+    # Abandoned race_state then holds them at 0 until the replacement is staged.
+    if command in ('pause', 'restart'):
         send_command(CARS_STOPPED)
     elif command in ('prepare', 'arm', 'start', 'yellow', 'resume', 'end'):
         send_command(TRACK_RACING)

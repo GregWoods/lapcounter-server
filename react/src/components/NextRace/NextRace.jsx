@@ -73,7 +73,9 @@ function NextRaceSetupView({ next_race_setup }) {
     const handleRaceState = (raceState) => {
         const prev = lastRaceStateRef.current;
         lastRaceStateRef.current = raceState.state;
-        if (raceState.state !== prev && (raceState.state === 'Running' || raceState.state === 'Finished')) {
+        // Leaving Abandoned too: a restarted race's replacement (#124) is now the queue head.
+        if (raceState.state !== prev && (raceState.state === 'Running' || raceState.state === 'Finished'
+            || prev === 'Abandoned')) {
             refreshPendingRace();
         }
     };

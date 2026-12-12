@@ -2,7 +2,7 @@ import './RaceControl.css';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useGuestBase } from '../utils/meetingPaths';
-import { House, Flag, Pause, Play, CarFront } from 'lucide-react';
+import { House, Flag, Pause, Play, CarFront, RotateCcw } from 'lucide-react';
 import MqttSubscriber from '../MqttSubscriber';
 import useLapdataAlive from '../hooks/useLapdataAlive.js';
 import ChequeredFlagIcon from '../ChequeredFlagIcon';
@@ -18,6 +18,7 @@ const STATE_LABELS = {
     Paused: 'Paused',
     SafetyCar: 'Yellow Flag - Safety Car',
     Finished: 'Finished',
+    Abandoned: 'Restarting…',
     Orphaned: 'Not tracked',
     Connecting: 'Connecting…',
 };
@@ -177,7 +178,10 @@ export default function RaceControl() {
     // a DB record to clean up, not a reason to lose the yellow flag mid-race — and
     // nothing may stage the next race over it. Nor is there anything to offer: the API
     // finishes a stuck race by itself once it sees a different one under way (#79).
-    const lapdataRaceUnderWay = ['ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused'].includes(raceState?.state);
+    // Abandoned too (#124): the API queues its replacement, which lapdata stages itself;
+    // staging or regenerating the queue meanwhile would replace it.
+    const lapdataRaceUnderWay = ['ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused', 'Abandoned'].includes(raceState?.state);
+    const restarting = raceState?.state === 'Abandoned';
 
     // Live values win; fall back to the API snapshot before the first MQTT message. An
     // orphaned race takes over when lapdata is idle: offering Start Race or Next Race while
@@ -231,6 +235,16 @@ export default function RaceControl() {
     const endRace = () => publish('end');
     const yellowFlag = () => publish('yellow');
     const resumeRace = () => publish('resume');
+    // Restart Race (#124), behind a confirmation: lapdata abandons the race (or, during the
+    // start lights, just cancels the start) and the same lineup is staged again.
+    const [confirmingRestart, setConfirmingRestart] = useState(false);
+    const canRestart = ['ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused'].includes(state);
+    const restartRace = () => { publish('restart', { race_id: raceId }); setConfirmingRestart(false); };
+    const restartButton = canRestart && (
+        <button className="rc-btn rc-btn--ghost" onClick={() => setConfirmingRestart(true)}>
+            <RotateCcw size={24} /> Restart Race
+        </button>
+    );
 
     // Close a race lapdata has lost, through lapdata like any other End: it comes back as a
     // Finished race_state for that race, which refreshes this page, and Next Race stages
@@ -320,7 +334,7 @@ export default function RaceControl() {
                 </div>
             )}
 
-            {info.needsRegen && (
+            {info.needsRegen && !restarting && (
                 <div className="rc-regen-banner">
                     <span>
                         New driver added{info.missingDrivers.length ? ` (${info.missingDrivers.join(', ')})` : ''},
@@ -330,7 +344,7 @@ export default function RaceControl() {
                 </div>
             )}
 
-            {info.sitOutCandidates.map((c) => (
+            {!restarting && info.sitOutCandidates.map((c) => (
                 <div key={c.driver_id} className="rc-regen-banner rc-sitout-banner">
                     <span>
                         {c.driver_name} has sat out {c.sit_outs} race{c.sit_outs === 1 ? '' : 's'} —
@@ -364,6 +378,7 @@ export default function RaceControl() {
                         <button className="rc-btn rc-btn--end" onClick={endRace}>
                             <ChequeredFlagIcon /> End Race
                         </button>
+                        {restartButton}
                     </>
                 )}
 
@@ -379,6 +394,7 @@ export default function RaceControl() {
                         <button className="rc-btn rc-btn--end" onClick={endRace}>
                             <ChequeredFlagIcon /> End Race
                         </button>
+                        {restartButton}
                     </>
                 )}
 
@@ -390,7 +406,15 @@ export default function RaceControl() {
                         <button className="rc-btn rc-btn--end" onClick={endRace}>
                             <ChequeredFlagIcon /> End Race
                         </button>
+                        {restartButton}
                     </>
+                )}
+
+                {state === 'Abandoned' && (
+                    <p className="rc-session-complete">
+                        Race {raceNumber} was stopped. Getting it ready to run again with the same
+                        drivers…
+                    </p>
                 )}
 
                 {state === 'Orphaned' && (
@@ -418,7 +442,7 @@ export default function RaceControl() {
 
                 {/* Idle (Finished / not connected): advance the race queue, start the
                     next session, or report completion. */}
-                {!live && !['Yellow', 'SafetyCar', 'Paused', 'NotStarted', 'Orphaned', 'Connecting'].includes(state) && (
+                {!live && !['Yellow', 'SafetyCar', 'Paused', 'NotStarted', 'Orphaned', 'Connecting', 'Abandoned'].includes(state) && (
                     info.pendingRaceId ? (
                         <button className="rc-btn rc-btn--next" onClick={nextRace}>
                             <Flag size={32} /> Next Race
@@ -446,6 +470,27 @@ export default function RaceControl() {
 
             {/* The staged race's cars changed under lapdata: it re-stages it (only while
                 that race is NotStarted and still the queue head). */}
+            {confirmingRestart && (
+                <div className="rc-modal">
+                    <div className="rc-confirm">
+                        <h2>Restart race {raceNumber}?</h2>
+                        <p>
+                            {state === 'ArmedForStart'
+                                ? 'The start is cancelled. Start the race again when the cars are ready.'
+                                : 'The cars stop, and this race is thrown away: its laps and results won’t count. The same drivers then race it again from the start.'}
+                        </p>
+                        <div className="rc-confirm-actions">
+                            <button className="rc-btn rc-btn--end" onClick={restartRace}>
+                                <RotateCcw size={28} /> Restart Race
+                            </button>
+                            <button className="rc-btn rc-btn--ghost" onClick={() => setConfirmingRestart(false)}>
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {editingCars && (
                 <EditCarsModal onClose={closeEditCars} onChanged={() => publish('reload_lineup')} />
             )}
