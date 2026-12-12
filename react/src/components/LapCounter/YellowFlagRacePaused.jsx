@@ -41,7 +41,7 @@ const NoOvertakingIcon = () => (
 // One full-width, vertically centred yellow bar for the whole yellow flag. During the Dash
 // Window (secondsLeft set) it counts down in tenths. Once the window ends (secondsLeft null)
 // it says either RACE PAUSED, with the whole screen flashing yellow behind it, or, when the
-// cars carry on at reduced power, VIRTUAL SAFETY CAR. Clearing the flag is done from
+// cars carry on at reduced power and laps still count, VIRTUAL SAFETY CAR. Clearing the flag is done from
 // RaceControl.
 const YellowFlagRacePaused = ({showMe, secondsLeft, virtualSafetyCar}) => {
     const tenthsLeft = useTenthsLeft(secondsLeft);
@@ -50,7 +50,8 @@ const YellowFlagRacePaused = ({showMe, secondsLeft, virtualSafetyCar}) => {
     const dashWindow = tenthsLeft != null;
     return (
         <div id="yellowbarwrap">
-            {!dashWindow && <div id="yellowflash" />}
+            {/* The flashing wash says the race has stopped; under a Virtual Safety Car it hasn't. */}
+            {!dashWindow && !virtualSafetyCar && <div id="yellowflash" />}
             <div id="yellowbar">
                 {dashWindow ? (
                     <>

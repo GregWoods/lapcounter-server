@@ -348,7 +348,7 @@ def _time_expiry(generation: int):
     timed race with no end at all."""
     def _cb():
         with _race_lock:
-            if generation != _end_generation or race.state not in ('Running', 'Yellow', 'Paused'):
+            if generation != _end_generation or race.state not in ('Running', 'Yellow', 'VirtualSafetyCar', 'Paused'):
                 return
             _cancel_yellow_timers()
             race.end()
@@ -404,7 +404,17 @@ def _yellow_expiry(generation: int):
         with _race_lock:
             if generation != _yellow_generation or race.state != 'Yellow':
                 return
-            race.pause(power_pct=race.yellow_post_grace_power_pct, from_yellow_expiry=True)
+            # Cars left with some power, on a Layer 1 that can enforce it: a Virtual Safety
+            # Car, which slows the race without stopping it, so laps keep counting (#73).
+            # Otherwise the race stops: at 0% nothing moves, and without power control
+            # nothing slows the cars, so their crossings are void and may be penalised.
+            post = race.yellow_post_grace_power_pct
+            if post > 0 and 'power_control' in _layer1_capabilities:
+                race.virtual_safety_car(post)
+                publish_race_state()
+                logger.info(f"Race {race.race_id} Dash Window ended — Virtual Safety Car at {post}%")
+                return
+            race.pause(power_pct=post, from_yellow_expiry=True)
             publish_race_state()
             logger.info(f"Race {race.race_id} yellow grace expired — power cut")
     return _cb
@@ -654,7 +664,7 @@ def handle_race_control(data: dict, arrival: float):
         # loading it would throw away this one's laps and its finish. A client can send
         # prepare from a stale view (RaceControl after ending a stuck race, or regenerating
         # while Paused); End first is the only way to move on.
-        if race.state in ('ArmedForStart', 'Running', 'Yellow', 'Paused'):
+        if race.state in ('ArmedForStart', 'Running', 'Yellow', 'VirtualSafetyCar', 'Paused'):
             logger.warning(f"prepare ignored: race {race.race_id} is {race.state} (end it first)")
             return
         fresh = fetch_pending_race()
@@ -751,7 +761,7 @@ def _end_other_race(race_id: int):
     Not over a race of our own that is under way: that one must keep its laps, and the
     subscriber already finishes the stuck race once it sees a different race under way."""
     global pending_race_cache
-    if race.state in ('ArmedForStart', 'Running', 'Yellow', 'Paused'):
+    if race.state in ('ArmedForStart', 'Running', 'Yellow', 'VirtualSafetyCar', 'Paused'):
         logger.warning(f"end for race {race_id} ignored: race {race.race_id} is {race.state} "
                        f"(the stuck race is closed when this one is persisted)")
         return

@@ -419,6 +419,19 @@ class RaceManager:
         self._paused_from_yellow_expiry = from_yellow_expiry
         logger.info(f"Race {self.race_id} paused (power {power_pct}%)")
 
+    def virtual_safety_car(self, power_pct: int):
+        """The Dash Window has ended and every car carries on at reduced power, with no
+        overtaking, until the operator resumes (#73). Not a pause: the race is not
+        stopped, only slowed, so laps KEEP COUNTING and nobody is penalised (Greg,
+        2026-12-12). lapdata only chooses this when the Layer 1 can enforce the reduced
+        power (power_control) and the session leaves the cars some; otherwise the
+        Dash Window ends in Paused, which counts nothing."""
+        self.state = 'VirtualSafetyCar'
+        self.yellow_seconds_left = None
+        self.power_pct = power_pct
+        self._paused_from_yellow_expiry = False
+        logger.info(f"Race {self.race_id} under a Virtual Safety Car (power {power_pct}%)")
+
     def resume(self):
         self.state = 'Running'
         self.yellow_seconds_left = None
@@ -492,7 +505,8 @@ class RaceManager:
 
     # States in which a crossing is a real lap: the cars are under power and racing.
     # Yellow is in here because its grace period keeps full power on — see yellow().
-    COUNTING_STATES = ('Running', 'Yellow')
+    # A Virtual Safety Car slows the race but doesn't stop it, so its laps count (#73).
+    COUNTING_STATES = ('Running', 'Yellow', 'VirtualSafetyCar')
 
     def on_lap(self, lane: int, crossing: Crossing, crossed_at: Optional[float] = None) -> Optional[str]:
         """

@@ -8,7 +8,6 @@ import StartLights from './StartLights.jsx';
 import SoundBlockedModal from './SoundBlockedModal.jsx';
 import ApiUnreachableModal from './ApiUnreachableModal.jsx';
 import YellowFlagRacePaused from './YellowFlagRacePaused.jsx';
-import { isVirtualSafetyCar } from '../utils/yellowFlag.js';
 import useLapdataAlive from '../hooks/useLapdataAlive.js';
 import { useState, useRef, useEffect } from 'react';
 import { useLoaderData } from 'react-router-dom';
@@ -149,7 +148,7 @@ const LapCounter = () => {
 
         // Yellow flag's Dash Window countdown, also ticked by lapdata; null outside Yellow.
         setYellowSecondsLeft(raceState.yellow_seconds_left ?? null);
-        setVirtualSafetyCar(isVirtualSafetyCar(raceState));
+        setVirtualSafetyCar(state === 'VirtualSafetyCar');
 
         // System-wide, not race-specific — process it whatever race_id this message is
         // for. `??` (not `||`): false is a real, meaningful value here.
@@ -186,7 +185,7 @@ const LapCounter = () => {
             } else if (state === 'Running') {
                 setLightsOut(true);
                 setRace(r => ({ ...r, hasStarted: true, paused: false, underStartersOrders: false }));
-            } else if (state === 'Yellow' || state === 'Paused') {
+            } else if (state === 'Yellow' || state === 'VirtualSafetyCar' || state === 'Paused') {
                 setRace(r => ({ ...r, paused: true }));
             } else if (state === 'Finished') {
                 setRace(r => ({ ...r, hasStarted: false, paused: false }));
@@ -238,7 +237,7 @@ const LapCounter = () => {
         } else if (state === 'Running') {
             setLightsOut(true);
             setRace(r => ({ ...r, hasStarted: true, paused: false, underStartersOrders: false }));
-        } else if (state === 'Yellow' || state === 'Paused') {
+        } else if (state === 'Yellow' || state === 'VirtualSafetyCar' || state === 'Paused') {
             setRace(r => ({ ...r, paused: true }));
         } else if (state === 'Finished') {
             setRace(r => ({ ...r, hasStarted: false, paused: false }));

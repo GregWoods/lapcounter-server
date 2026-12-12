@@ -7,7 +7,6 @@ import MqttSubscriber from '../MqttSubscriber';
 import useLapdataAlive from '../hooks/useLapdataAlive.js';
 import ChequeredFlagIcon from '../ChequeredFlagIcon';
 import EditCarsModal from './EditCarsModal';
-import { isVirtualSafetyCar } from '../utils/yellowFlag.js';
 import { API_URL, MQTT_URL } from '../../endpoints.js';
 
 
@@ -17,6 +16,7 @@ const STATE_LABELS = {
     Running: 'Running',
     Yellow: 'Yellow Flag',
     Paused: 'Paused',
+    VirtualSafetyCar: 'Virtual Safety Car',
     Finished: 'Finished',
     Orphaned: 'Not tracked',
     Connecting: 'Connecting…',
@@ -177,7 +177,7 @@ export default function RaceControl() {
     // a DB record to clean up, not a reason to lose the yellow flag mid-race — and
     // nothing may stage the next race over it. Nor is there anything to offer: the API
     // finishes a stuck race by itself once it sees a different one under way (#79).
-    const lapdataRaceUnderWay = ['ArmedForStart', 'Running', 'Yellow', 'Paused'].includes(raceState?.state);
+    const lapdataRaceUnderWay = ['ArmedForStart', 'Running', 'Yellow', 'VirtualSafetyCar', 'Paused'].includes(raceState?.state);
 
     // Live values win; fall back to the API snapshot before the first MQTT message. An
     // orphaned race takes over when lapdata is idle: offering Start Race or Next Race while
@@ -209,7 +209,7 @@ export default function RaceControl() {
     // that is racing can be flagged, not one still under the start lights.
     const sessionType = liveRaceState?.session_type ?? info.sessionType;
     const canYellowFlag = state === 'Running' && sessionType !== 'FastestLap';
-    const stateLabel = isVirtualSafetyCar(liveRaceState) ? 'Virtual Safety Car' : STATE_LABELS[state];
+    const stateLabel = STATE_LABELS[state];
 
     const apiPost = async (path) => {
         try { await fetch(`${API_URL}${path}`, { method: 'POST' }); } catch { /* ignore */ }
@@ -369,7 +369,7 @@ export default function RaceControl() {
                     </>
                 )}
 
-                {state === 'Paused' && (
+                {(state === 'Paused' || state === 'VirtualSafetyCar') && (
                     <>
                         <button className="rc-btn rc-btn--start" onClick={resumeRace}>
                             <Play size={32} /> Resume Race
@@ -405,7 +405,7 @@ export default function RaceControl() {
 
                 {/* Idle (Finished / not connected): advance the race queue, start the
                     next session, or report completion. */}
-                {!live && !['Yellow', 'Paused', 'NotStarted', 'Orphaned', 'Connecting'].includes(state) && (
+                {!live && !['Yellow', 'VirtualSafetyCar', 'Paused', 'NotStarted', 'Orphaned', 'Connecting'].includes(state) && (
                     info.pendingRaceId ? (
                         <button className="rc-btn rc-btn--next" onClick={nextRace}>
                             <Flag size={32} /> Next Race

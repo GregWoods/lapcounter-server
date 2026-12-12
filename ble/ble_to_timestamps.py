@@ -263,7 +263,7 @@ _ble_loop: asyncio.AbstractEventLoop | None = None
 # power stays 0, race_control power writes are ignored, and lapdata is asked to pause the
 # race, so what the race says matches what the track is doing and an operator resumes it.
 # The hold ends on a race_state that isn't racing (lapdata has paused, or there's no race).
-RACING_STATES = ('ArmedForStart', 'Running', 'Yellow')
+RACING_STATES = ('ArmedForStart', 'Running', 'Yellow', 'VirtualSafetyCar')
 # lapdata republishes race_state every 2s, so three missed beats means it is hung, or the
 # broker or our link to it is gone.
 RACE_STATE_TIMEOUT_S = 6.0

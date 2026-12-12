@@ -420,6 +420,35 @@ def test_laps_not_counted_once_paused():
     assert race.drivers[1].laps_completed == 0
 
 
+def test_laps_count_under_a_virtual_safety_car_with_no_penalty():
+    """A Virtual Safety Car slows the race but doesn't stop it (Greg, 2026-12-12): a lap
+    made under it is a real lap, and is never a yellow-flag penalty."""
+    race = new_race(count_first_crossing=True, yellow_lap_penalty_laps=1,
+                    yellow_post_grace_power_pct=40)
+    race.on_lap(1, at(5.0))
+    race.yellow()
+    race.virtual_safety_car(40)
+    assert race.state == 'VirtualSafetyCar'
+    assert race.power_pct == 40
+    assert race.to_dict()['power_pct'] == 40
+    assert race.on_lap(1, at(14.0)) == CROSSING_COUNTED
+    assert race.drivers[1].laps_completed == 2
+    assert race.drivers[1].last_lap_time == pytest.approx(9.0)
+    assert race.drivers[1].penalty_notice is None
+
+    race.resume()
+    assert race.state == 'Running' and race.power_pct == 100
+
+
+def test_a_race_can_finish_under_a_virtual_safety_car():
+    race = new_race(target_laps=1, count_first_crossing=True, n_drivers=1)
+    race.yellow()
+    race.virtual_safety_car(40)
+    race.on_lap(1, at(5.0))
+    assert race.state == 'Finished'
+    assert race.power_pct == 100
+
+
 def test_a_race_can_finish_during_the_yellow_grace_period():
     """A driver taking the chequered flag before the power cut ends the race there — and
     the countdown must not still be running in the published state."""
