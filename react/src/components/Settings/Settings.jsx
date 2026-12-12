@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { API_URL } from '../../endpoints.js';
 import '../Admin/Admin.css';
+import TrackHardware from './TrackHardware.jsx';
 
 // Installation-wide settings: stored once, not per meeting.
 export default function Settings() {
@@ -85,6 +86,7 @@ export default function Settings() {
                     </form>
                 </div>
             )}
+            <TrackHardware />
         </div>
     );
 }

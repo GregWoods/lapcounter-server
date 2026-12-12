@@ -8,12 +8,18 @@ the next beat tries again.
 
 ⚠️ One uvicorn worker only (`fastapi run` starts one). The client id is fixed, so a second
 worker would keep disconnecting the first rather than quietly writing twice.
+
+It is the API's one MQTT client, so it also publishes the powerbase chosen in Admin to
+`ble` (#118): retained on `ble_config`, republished on every connect so a broker that lost
+it gets it back from the DB, which owns it.
 """
 import json
 import logging
 
 import paho.mqtt.client as mqtt
-from sqlmodel import Session
+from sqlmodel import Session, select
+
+from model import AppSetting
 
 from race_lifecycle import reconcile
 
@@ -22,9 +28,21 @@ logger = logging.getLogger('uvicorn.error')
 CLIENT_ID = 'api-race-state'
 
 
-def _on_connect(client, _userdata, _flags, reason_code, _properties):
+def _on_connect(client, engine, _flags, reason_code, _properties):
     logger.info(f"race_state subscriber connected to MQTT (rc={reason_code})")
     client.subscribe('race_state')
+    try:
+        with Session(engine) as dbsession:
+            row = dbsession.get(AppSetting, 'ble_powerbase_address')
+        publish_ble_config(client, row.value if row else '')
+    except Exception as e:
+        logger.error(f"Could not publish ble_config: {e}")
+
+
+def publish_ble_config(client, address: str):
+    """Retained, QoS 1: paho holds it if the broker is away, and on_connect sends it
+    again anyway."""
+    client.publish('ble_config', json.dumps({'powerbase_address': address}), qos=1, retain=True)
 
 
 def _on_message(_client, engine, msg):

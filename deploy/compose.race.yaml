@@ -46,7 +46,7 @@ services:
     container_name: ble
     environment:
       - MQTT_HOSTNAME=mosquitto
-      - BLE_ADDRESS=            # set to the powerbase's MAC to skip the discovery scan
+      - BLE_ADDRESS=            # empty: choose the powerbase in Settings > Track hardware (#118, ble/SETUP.md); a MAC here overrides that
     volumes:
       - /var/run/dbus:/var/run/dbus
     cap_add:

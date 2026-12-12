@@ -30,3 +30,17 @@ def test_base_url_needs_scheme():
 def test_too_long_rejected():
     with pytest.raises(ValueError):
         validate_update(AppSettingsUpdate(wifi_ssid="x" * 256))
+
+
+def test_powerbase_address_is_normalised():
+    out = validate_update(AppSettingsUpdate(ble_powerbase_address=" ef:2a:00:11:22:33 "))
+    assert out == {"ble_powerbase_address": "EF:2A:00:11:22:33"}
+
+
+def test_powerbase_address_can_be_cleared():
+    assert validate_update(AppSettingsUpdate(ble_powerbase_address="")) == {"ble_powerbase_address": ""}
+
+
+def test_powerbase_address_must_be_a_mac():
+    with pytest.raises(ValueError):
+        validate_update(AppSettingsUpdate(ble_powerbase_address="EF:2A"))

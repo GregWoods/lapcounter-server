@@ -1,6 +1,8 @@
 """Installation-wide settings (the app_settings table): WiFi details for the Welcome page
-QR code and an optional public base URL. DB-free validation lives here so it is testable."""
+QR code, an optional public base URL, and which BLE powerbase to use (#118). DB-free
+validation lives here so it is testable."""
 
+import re
 from typing import Optional
 
 from pydantic import BaseModel
@@ -12,7 +14,12 @@ DEFAULTS = {
     "wifi_password": "",
     "wifi_security": "WPA",
     "public_base_url": "",
+    # The powerbase `ble` connects to, chosen in Admin (Settings → Track hardware). Empty
+    # means "the only one in range". Published to `ble` on the retained ble_config topic.
+    "ble_powerbase_address": "",
 }
+
+MAC_ADDRESS = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
 
 
 class AppSettingsUpdate(BaseModel):
@@ -21,6 +28,7 @@ class AppSettingsUpdate(BaseModel):
     wifi_password: Optional[str] = None
     wifi_security: Optional[str] = None
     public_base_url: Optional[str] = None
+    ble_powerbase_address: Optional[str] = None
 
 
 def validate_update(update: AppSettingsUpdate) -> dict:
@@ -33,6 +41,11 @@ def validate_update(update: AppSettingsUpdate) -> dict:
         if url and not url.lower().startswith(("http://", "https://")):
             raise ValueError("public_base_url must start with http:// or https://")
         changes["public_base_url"] = url
+    if "ble_powerbase_address" in changes:
+        address = changes["ble_powerbase_address"].strip().upper()
+        if address and not MAC_ADDRESS.match(address):
+            raise ValueError("ble_powerbase_address must look like AA:BB:CC:DD:EE:FF")
+        changes["ble_powerbase_address"] = address
     for key, value in changes.items():
         if len(value) > 255:
             raise ValueError(f"{key} is too long (max 255 characters)")

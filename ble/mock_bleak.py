@@ -1,7 +1,8 @@
 """Fake bleak surface in front of mock_powerbase.SimulatedPowerbase, so the real
 ble_to_timestamps.run() can talk to a simulated powerbase. See docs/mocked-ble-plan.md.
 
-Only the parts of bleak that ble_to_timestamps.py uses: BleakScanner.find_device_by_filter
+Only the parts of bleak that ble_to_timestamps.py uses: BleakScanner.discover
+(and find_device_by_filter)
 and a BleakClient that is an async context manager with is_connected, start_notify and
 write_gatt_char. Everything runs on the caller's event loop, and notification callbacks
 fire on that loop's thread, the same as real bleak.
@@ -52,11 +53,17 @@ _slot_interval_s = 0.05
 # the simulated races (which lap in well under a second) supplied with clock samples at a
 # comparable samples-per-lap rate.
 _throttle_interval_s = 0.05
+_extra_addresses: list = []
+_scan_s = 0.0
 
 
 def configure(powerbase: SimulatedPowerbase, faults: Faults | None = None,
-              slot_interval_s: float = 0.05, throttle_interval_s: float = 0.05):
-    global _powerbase, _faults, _slot_interval_s, _throttle_interval_s
+              slot_interval_s: float = 0.05, throttle_interval_s: float = 0.05,
+              extra_powerbases: int = 0, scan_s: float = 0.0):
+    global _powerbase, _faults, _slot_interval_s, _throttle_interval_s, _extra_addresses, _scan_s
+    # Documentation-range MACs, like MOCK_ADDRESS.
+    _extra_addresses = [f'00:00:5E:00:53:{0xB0 + i:02X}' for i in range(extra_powerbases)]
+    _scan_s = scan_s
     _powerbase = powerbase
     _faults = faults or Faults()
     _slot_interval_s = slot_interval_s
@@ -76,6 +83,21 @@ class FakeBleakScanner:
             return device
         await asyncio.sleep(timeout)
         return None
+
+    @staticmethod
+    async def discover(timeout: float = 5.0, return_adv: bool = False, **_kwargs):
+        """bleak's discover(return_adv=True): {address: (device, advertisement)}. Like a
+        real one, a connected powerbase doesn't advertise, so it isn't found while
+        connected. The extra powerbases (MOCK_EXTRA_POWERBASES) only advertise: they
+        exist to show Admin a choice, and connecting to one fails as not found."""
+        await asyncio.sleep(min(timeout, _scan_s))
+        found = {}
+        advertising = [] if _powerbase.connected else [(MOCK_ADDRESS, -55)]
+        advertising += [(address, -70 - 5 * i) for i, address in enumerate(_extra_addresses)]
+        for address, rssi in advertising:
+            device = types.SimpleNamespace(name=ADVERTISED_NAME, address=address)
+            found[address] = (device, types.SimpleNamespace(local_name=ADVERTISED_NAME, rssi=rssi))
+        return found if return_adv else {a: d for a, (d, _adv) in found.items()}
 
 
 class FakeBleakClient:

@@ -6,6 +6,7 @@ import { House, Flag, Pause, Play, CarFront, RotateCcw } from 'lucide-react';
 import MqttSubscriber from '../MqttSubscriber';
 import useLapdataAlive from '../hooks/useLapdataAlive.js';
 import useLayer1Status from '../hooks/useLayer1Status.js';
+import { describeLayer1Error } from '../utils/layer1Errors.js';
 import ChequeredFlagIcon from '../ChequeredFlagIcon';
 import EditCarsModal from './EditCarsModal';
 import { API_URL, MQTT_URL } from '../../endpoints.js';
@@ -331,7 +332,10 @@ export default function RaceControl() {
 
             {lapdataAlive && !trackOnline && (
                 <div className="rc-regen-banner">
-                    <span>Track offline — laps aren&apos;t being counted. The race pauses when the track is back; resume it from here.</span>
+                    <span>
+                        Track offline — laps aren&apos;t being counted. The race pauses when the track is back; resume it from here.
+                        {layer1.errors.map(code => <span key={code}> {describeLayer1Error(code)}</span>)}
+                    </span>
                 </div>
             )}
 

@@ -863,3 +863,131 @@ def test_stopped_payload_zeroes_every_multiplier():
     assert payload[0] == 3                       # still racing, so the counter runs on
     assert list(payload[1:7]) == [0] * 6         # ...but no car can move
     assert list(ble.command_payload(ble.POWER_ON_RACING)[1:7]) == [0x3F] * 6
+
+
+# --- Choosing the powerbase (#118) ---
+
+@pytest.fixture
+def powerbase_choice(monkeypatch):
+    monkeypatch.setattr(ble, 'device_address', None)
+    monkeypatch.setattr(ble, '_configured_address', None)
+    monkeypatch.setattr(ble, '_scan_requested', False)
+    monkeypatch.setattr(ble, '_last_scan', [])
+    monkeypatch.setattr(ble, '_last_race_state_name', None)
+
+
+def advertising(monkeypatch, *powerbases):
+    """BleakScanner.discover(return_adv=True) finding these (address, rssi) powerbases,
+    plus a phone that must be ignored."""
+    found = {a: (types.SimpleNamespace(name='Scalextric ARC  ', address=a),
+                 types.SimpleNamespace(local_name='Scalextric ARC  ', rssi=r)) for a, r in powerbases}
+    found['PH:ON:E0'] = (types.SimpleNamespace(name='Pixel', address='PH:ON:E0'),
+                         types.SimpleNamespace(local_name='Pixel', rssi=-30))
+
+    async def discover(timeout, return_adv):
+        return found
+    monkeypatch.setattr(ble, 'BleakScanner', types.SimpleNamespace(discover=discover))
+
+
+def test_the_only_powerbase_in_range_is_used(powerbase_choice, monkeypatch, fresh_state):
+    advertising(monkeypatch, ('aa:00:00:00:00:01', -60))
+    assert asyncio.run(ble.find_device_address()) == 'AA:00:00:00:00:01'
+    scan = [p for t, p in fresh_state if t == 'ble_scan'][-1]
+    assert scan['powerbases'] == [{'name': 'Scalextric ARC', 'address': 'AA:00:00:00:00:01', 'rssi': -60}]
+
+
+def test_two_powerbases_in_range_are_never_guessed(powerbase_choice, monkeypatch):
+    """A club with two tracks: laps from the wrong one would simply be counted."""
+    advertising(monkeypatch, ('AA:00:00:00:00:01', -60), ('AA:00:00:00:00:02', -50))
+    with pytest.raises(ble.PowerbaseError) as e:
+        asyncio.run(ble.find_device_address())
+    assert e.value.code == 'choose_powerbase'
+    assert [p['address'] for p in ble._last_scan] == ['AA:00:00:00:00:02', 'AA:00:00:00:00:01']
+
+
+def test_no_powerbase_in_range_is_not_found(powerbase_choice, monkeypatch):
+    advertising(monkeypatch)
+    with pytest.raises(ble.PowerbaseError) as e:
+        asyncio.run(ble.find_device_address())
+    assert e.value.code == 'not_found'
+
+
+def test_the_admin_choice_needs_no_scan(powerbase_choice, monkeypatch):
+    advertising(monkeypatch, ('AA:00:00:00:00:01', -60), ('AA:00:00:00:00:02', -50))
+    ble.handle_ble_config({'powerbase_address': 'aa:00:00:00:00:02'})
+    assert asyncio.run(ble.find_device_address()) == 'AA:00:00:00:00:02'
+    ble.handle_ble_config(None)      # cleared
+    assert ble.chosen_address() is None
+
+
+def test_ble_address_overrides_the_admin_choice(powerbase_choice, monkeypatch):
+    monkeypatch.setattr(ble, 'device_address', 'AA:00:00:00:00:09')
+    ble.handle_ble_config({'powerbase_address': 'AA:00:00:00:00:02'})
+    assert ble.chosen_address() == 'AA:00:00:00:00:09'
+    assert json.loads(ble._layer1_status())['address_fixed'] is True
+
+
+@pytest.mark.parametrize('state, drops', [
+    (None, True), ('NotStarted', True), ('Finished', True),
+    ('ArmedForStart', False), ('Running', False), ('Yellow', False), ('SafetyCar', False),
+    ('Paused', False),
+])
+def test_a_new_choice_waits_for_the_race_to_end(powerbase_choice, monkeypatch, state, drops):
+    """Dropping the link with cars on track is the Track offline case, and a different
+    powerbase mid-race would be a different track's laps."""
+    monkeypatch.setattr(ble, '_last_race_state_name', state)
+    ble.handle_ble_config({'powerbase_address': 'AA:00:00:00:00:02'})
+    assert ble._should_drop_link('AA:00:00:00:00:01') is drops
+    assert ble._should_drop_link('aa:00:00:00:00:02') is False   # already on it
+
+
+def test_a_scan_is_refused_during_a_race(powerbase_choice, monkeypatch, fresh_state):
+    monkeypatch.setattr(ble, '_last_race_state_name', 'Running')
+    ble.handle_ble_command({'command': 'scan'})
+    assert ble._scan_requested is False
+    assert [p for t, p in fresh_state if t == 'ble_scan'][-1]['refused'] == 'race_under_way'
+
+
+def test_a_scan_between_races_drops_the_link(powerbase_choice, monkeypatch, fresh_state):
+    monkeypatch.setattr(ble, '_last_race_state_name', 'Finished')
+    ble.handle_ble_command({'command': 'scan'})
+    assert ble._should_drop_link('AA:00:00:00:00:01') is True
+    # Shown at once, so an earlier refusal doesn't linger until the link drops.
+    assert [p for t, p in fresh_state if t == 'ble_scan'][-1] == {
+        'scanning': True, 'refused': None, 'powerbases': []}
+
+
+def test_a_scan_just_made_is_not_repeated(powerbase_choice, monkeypatch):
+    async def discover(timeout, return_adv):
+        raise AssertionError('scanned twice')
+    monkeypatch.setattr(ble, 'BleakScanner', types.SimpleNamespace(discover=discover))
+    found = [{'name': 'Scalextric ARC', 'address': 'AA:00:00:00:00:01', 'rssi': -60}]
+    assert asyncio.run(ble.find_device_address(found)) == 'AA:00:00:00:00:01'
+
+
+def test_status_names_the_powerbase_or_says_why_not(powerbase_choice, monkeypatch):
+    monkeypatch.setattr(ble, '_powerbase_connected', True)
+    monkeypatch.setattr(ble, '_connected_powerbase', {'name': 'Scalextric ARC', 'address': 'AA:00:00:00:00:01'})
+    monkeypatch.setattr(ble, '_ble_error', None)
+    status = json.loads(ble._layer1_status())
+    assert status['powerbase'] == {'name': 'Scalextric ARC', 'address': 'AA:00:00:00:00:01'}
+    assert status['error'] is None
+    monkeypatch.setattr(ble, '_powerbase_connected', False)
+    monkeypatch.setattr(ble, '_ble_error', 'not_found')
+    status = json.loads(ble._layer1_status())
+    assert status['powerbase'] is None and status['error'] == 'not_found'
+    assert json.loads(ble._layer1_status(online=False))['error'] is None   # the Will
+
+
+@pytest.mark.parametrize('error, code', [
+    (Exception('No Bluetooth adapters found.'), 'adapter_unavailable'),
+    (Exception('[org.bluez.Error.NotReady] Resource Not Ready'), 'adapter_unavailable'),
+    (Exception('[org.bluez.Error.InProgress] Operation already in progress'), 'in_use'),
+    (Exception('Device with address AA:00:00:00:00:01 was not found.'), 'not_found'),
+    (TimeoutError(), 'connect_failed'),
+    ('powerbase_error', 'choose_powerbase'),
+])
+def test_connection_errors_say_what_to_do(error, code):
+    if error == 'powerbase_error':   # built here: another test reloads the module
+        error = ble.PowerbaseError('choose_powerbase', 'two')
+    assert ble.classify_ble_error(error) == code
