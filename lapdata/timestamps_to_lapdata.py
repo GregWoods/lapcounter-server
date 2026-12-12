@@ -348,7 +348,7 @@ def _time_expiry(generation: int):
     timed race with no end at all."""
     def _cb():
         with _race_lock:
-            if generation != _end_generation or race.state not in ('Running', 'Yellow', 'Paused'):
+            if generation != _end_generation or race.state not in ('Running', 'Yellow', 'SafetyCar', 'Paused'):
                 return
             _cancel_yellow_timers()
             race.end()
@@ -404,9 +404,11 @@ def _yellow_expiry(generation: int):
         with _race_lock:
             if generation != _yellow_generation or race.state != 'Yellow':
                 return
-            race.pause(power_pct=race.yellow_post_grace_power_pct, from_yellow_expiry=True)
+            # The race stops, laps stop counting (#73): with power control the power is cut;
+            # without it the cars are only told to stop, and a crossing costs the lap penalty.
+            race.pause(power_pct=0, from_yellow_expiry=True)
             publish_race_state()
-            logger.info(f"Race {race.race_id} yellow grace expired — power cut")
+            logger.info(f"Race {race.race_id} Dash Window ended — race stopped")
     return _cb
 
 
@@ -536,8 +538,7 @@ def _load_pending(pending: dict, target_laps: int | None = None):
         race_duration_seconds=pending.get('race_duration_seconds'),
         session_drivers=pending.get('session_drivers', []),
         yellow_grace_seconds=pending.get('yellow_grace_seconds', 5),
-        yellow_grace_power_pct=pending.get('yellow_grace_power_pct', 100),
-        yellow_post_grace_power_pct=pending.get('yellow_post_grace_power_pct', 0),
+        safety_car_power_pct=pending.get('safety_car_power_pct', 40),
         yellow_lap_penalty_laps=pending.get('yellow_lap_penalty_laps', 0),
         min_lap_time=pending.get('min_lap_time'),
     )
@@ -654,7 +655,7 @@ def handle_race_control(data: dict, arrival: float):
         # loading it would throw away this one's laps and its finish. A client can send
         # prepare from a stale view (RaceControl after ending a stuck race, or regenerating
         # while Paused); End first is the only way to move on.
-        if race.state in ('ArmedForStart', 'Running', 'Yellow', 'Paused'):
+        if race.state in ('ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused'):
             logger.warning(f"prepare ignored: race {race.race_id} is {race.state} (end it first)")
             return
         fresh = fetch_pending_race()
@@ -702,10 +703,38 @@ def handle_race_control(data: dict, arrival: float):
         # yellow_grace_seconds while lapdata publishes a once-a-second countdown, then
         # the race moves to Paused (BLE reacts to that race_state transition by cutting
         # power). Operator can still cancel early with 'resume' ("Resume Now").
+        # No yellow flag in a Fastest Lap race (#73): marshals reslot a car without
+        # stopping drivers on hot laps, so RaceControl doesn't offer it; this catches any
+        # other client. Only a race that is racing can be flagged.
+        if race.session_type == 'FastestLap':
+            logger.info("yellow ignored: no yellow flag in a Fastest Lap race")
+            return
+        if race.state not in ('Running', 'Yellow'):
+            logger.info(f"yellow ignored: race is {race.state}")
+            return
         _cancel_yellow_timers()
         race.yellow()
         publish_race_state()
         _schedule_yellow_sequence()
+
+    elif command == 'safety_car':
+        # Yellow Flag - Safety Car (#73): every car on at once at the session's Safety Car
+        # power, no overtaking, laps counting, until 'resume'. Only where that power can
+        # be enforced: without power_control the others would race on at full speed while
+        # the "off" driver reslots, too big an advantage. Not in Fastest Lap, like any
+        # yellow flag; and from a racing race, a Dash Window included (it is cancelled).
+        if race.session_type == 'FastestLap':
+            logger.info("safety_car ignored: no yellow flag in a Fastest Lap race")
+            return
+        if 'power_control' not in _layer1_capabilities:
+            logger.warning("safety_car ignored: the Layer 1 can't limit power")
+            return
+        if race.state not in ('Running', 'Yellow'):
+            logger.info(f"safety_car ignored: race is {race.state}")
+            return
+        _cancel_yellow_timers()
+        race.safety_car()
+        publish_race_state()
 
     elif command == 'pause':
         # Immediate, no-grace stop — distinct from 'yellow', which delays the cut. Also
@@ -742,7 +771,7 @@ def _end_other_race(race_id: int):
     Not over a race of our own that is under way: that one must keep its laps, and the
     subscriber already finishes the stuck race once it sees a different race under way."""
     global pending_race_cache
-    if race.state in ('ArmedForStart', 'Running', 'Yellow', 'Paused'):
+    if race.state in ('ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused'):
         logger.warning(f"end for race {race_id} ignored: race {race.race_id} is {race.state} "
                        f"(the stuck race is closed when this one is persisted)")
         return

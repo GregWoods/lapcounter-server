@@ -31,8 +31,7 @@ def make_lineup(n=3):
 
 def new_race(target_laps=3, count_first_crossing=False, n_drivers=3, session_type='Points',
              race_duration_seconds=None, session_drivers=None, anchors=None,
-             yellow_grace_power_pct=100, yellow_post_grace_power_pct=0,
-             yellow_lap_penalty_laps=0):
+             safety_car_power_pct=40, yellow_lap_penalty_laps=0):
     # A perfect anchor by default: counter 0 exactly at GO, so at(t) reads as t seconds
     # of lap time. Tests that care about anchor error build their own and pass it in.
     if anchors is None:
@@ -46,8 +45,7 @@ def new_race(target_laps=3, count_first_crossing=False, n_drivers=3, session_typ
         session_type=session_type,
         race_duration_seconds=race_duration_seconds,
         session_drivers=session_drivers,
-        yellow_grace_power_pct=yellow_grace_power_pct,
-        yellow_post_grace_power_pct=yellow_post_grace_power_pct,
+        safety_car_power_pct=safety_car_power_pct,
         yellow_lap_penalty_laps=yellow_lap_penalty_laps,
     )
     race.start(GO)
@@ -420,6 +418,32 @@ def test_laps_not_counted_once_paused():
     assert race.drivers[1].laps_completed == 0
 
 
+def test_laps_count_under_the_safety_car_with_no_penalty():
+    """Yellow Flag - Safety Car slows the race but doesn't stop it (Greg, 2026-12-12): a
+    lap made under it is a real lap, and is never a yellow-flag penalty."""
+    race = new_race(count_first_crossing=True, yellow_lap_penalty_laps=1, safety_car_power_pct=35)
+    race.on_lap(1, at(5.0))
+    race.safety_car()
+    assert race.state == 'SafetyCar'
+    assert race.power_pct == 35
+    assert race.to_dict()['power_pct'] == 35
+    assert race.on_lap(1, at(14.0)) == CROSSING_COUNTED
+    assert race.drivers[1].laps_completed == 2
+    assert race.drivers[1].last_lap_time == pytest.approx(9.0)
+    assert race.drivers[1].penalty_notice is None
+
+    race.resume()
+    assert race.state == 'Running' and race.power_pct == 100
+
+
+def test_a_race_can_finish_under_the_safety_car():
+    race = new_race(target_laps=1, count_first_crossing=True, n_drivers=1)
+    race.safety_car()
+    race.on_lap(1, at(5.0))
+    assert race.state == 'Finished'
+    assert race.power_pct == 100
+
+
 def test_a_race_can_finish_during_the_yellow_grace_period():
     """A driver taking the chequered flag before the power cut ends the race there — and
     the countdown must not still be running in the published state."""
@@ -454,26 +478,21 @@ def test_resume_from_yellow_clears_countdown():
 
 # --- Yellow flag power percentages ---
 
-def test_power_pct_through_start_yellow_pause_resume():
-    race = new_race(count_first_crossing=True, yellow_grace_power_pct=60,
-                     yellow_post_grace_power_pct=25)
+def test_power_pct_through_start_dash_window_pause_resume():
+    """The Dash Window is always full power, then a stop: no reduced power (#73)."""
+    race = new_race(count_first_crossing=True)
     assert race.power_pct == 100   # start()
-
     race.yellow()
-    assert race.power_pct == 60
-
-    race.pause(power_pct=race.yellow_post_grace_power_pct, from_yellow_expiry=True)
-    assert race.power_pct == 25
-    assert race.to_dict()['power_pct'] == 25
-
+    assert race.power_pct == 100
+    race.pause(from_yellow_expiry=True)
+    assert race.power_pct == 0
+    assert race.to_dict()['power_pct'] == 0
     race.resume()
     assert race.power_pct == 100
 
 
 def test_manual_pause_is_always_a_hard_stop():
-    """An immediate operator pause is unrelated to the yellow-flag settings — always 0%,
-    never the configured post-grace percentage."""
-    race = new_race(count_first_crossing=True, yellow_post_grace_power_pct=50)
+    race = new_race(count_first_crossing=True, safety_car_power_pct=50)
     race.pause()
     assert race.power_pct == 0
 

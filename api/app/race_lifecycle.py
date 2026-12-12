@@ -37,10 +37,10 @@ logger = logging.getLogger('uvicorn.error')
 
 # A race_state for a race that is under way: its lights-out has been scheduled, so any
 # other race the DB still holds Running must have ended.
-UNDER_WAY_STATES = ('ArmedForStart', 'Running', 'Yellow', 'Paused')
+UNDER_WAY_STATES = ('ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused')
 # States a race only reaches after lights-out (Finished can also follow an End during the
 # start lights, which is why a Finished race with no start time skips the start step).
-STARTED_STATES = ('Running', 'Yellow', 'Paused', 'Finished')
+STARTED_STATES = ('Running', 'Yellow', 'SafetyCar', 'Paused', 'Finished')
 
 
 def plan_reconcile(race_state: dict, msg_race_db_state: Optional[str],

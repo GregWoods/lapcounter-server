@@ -111,13 +111,10 @@ class RaceManager:
         self.yellow_seconds_left: Optional[int] = None
         # % of full power the powerbase should be at right now (BLE only; GPIO can never
         # cut power so this is inert there). Resolved here, not inferred from `state` by
-        # BLE, because only this class knows *why* a Paused race is Paused — a manual
-        # immediate stop always means 0, but a yellow-grace expiry means whatever
-        # yellow_post_grace_power_pct says. See CLAUDE.md "Yellow flags: power-based
-        # handling".
+        # BLE: 100 racing (the Dash Window included), 0 Paused, safety_car_power_pct under
+        # the Safety Car. See CLAUDE.md "Yellow flags: power-based handling".
         self.power_pct: int = 100
-        self.yellow_grace_power_pct: int = 100
-        self.yellow_post_grace_power_pct: int = 0
+        self.safety_car_power_pct: int = 40
         # GPIO-only substitute deterrent for a yellow flag it can't actually enforce:
         # laps deducted from a driver who crosses the line after the grace period
         # expires. 0 = no penalty (the BLE default — power really was cut). Points
@@ -151,7 +148,7 @@ class RaceManager:
                     lane_assignments: list, count_first_crossing: bool = False,
                     session_type: str = 'Points', race_duration_seconds=None,
                     session_drivers=None, yellow_grace_seconds: float = 5.0,
-                    yellow_grace_power_pct: int = 100, yellow_post_grace_power_pct: int = 0,
+                    safety_car_power_pct: int = 40,
                     yellow_lap_penalty_laps: int = 0,
                     min_lap_time: Optional[float] = None):
         """Load a pending race lineup. Call before start()."""
@@ -169,8 +166,7 @@ class RaceManager:
         self.yellow_grace_seconds = yellow_grace_seconds
         self.yellow_seconds_left = None
         self.power_pct = 100
-        self.yellow_grace_power_pct = yellow_grace_power_pct
-        self.yellow_post_grace_power_pct = yellow_post_grace_power_pct
+        self.safety_car_power_pct = safety_car_power_pct
         self.yellow_lap_penalty_laps = yellow_lap_penalty_laps
         self.min_lap_time = min_lap_time
         self._paused_from_yellow_expiry = False
@@ -388,8 +384,10 @@ class RaceManager:
                     + (f", ends at t={self.race_end_time:.3f}" if self.race_end_time else ""))
 
     def yellow(self):
-        """Yellow flag: cars keep racing at full power for yellow_grace_seconds (the
-        caller is responsible for scheduling the timer that then calls pause()).
+        """Yellow Flag - Dash Window: cars keep racing at full power for
+        yellow_grace_seconds (the caller is responsible for scheduling the timer that then
+        calls pause(from_yellow_expiry=True)). Never a reduced power: that is the Safety
+        Car, a separate yellow flag (safety_car()).
 
         ⚠️ Laps KEEP COUNTING through the grace period (Greg, 2026-09-20). The cars are
         still under power and still racing — that is the whole point of the grace, to let
@@ -400,7 +398,7 @@ class RaceManager:
         See CLAUDE.md "Yellow flags: power-based handling"."""
         self.state = 'Yellow'
         self.yellow_seconds_left = math.ceil(self.yellow_grace_seconds)
-        self.power_pct = self.yellow_grace_power_pct
+        self.power_pct = 100
         # A fresh incident: every driver is eligible for the lap penalty again if they
         # cross after this grace period expires.
         for driver in self.drivers.values():
@@ -408,16 +406,28 @@ class RaceManager:
         logger.info(f"Race {self.race_id} yellow flag — power cuts in {self.yellow_grace_seconds:.1f}s")
 
     def pause(self, power_pct: int = 0, from_yellow_expiry: bool = False):
-        """Stop the cars. `power_pct`/`from_yellow_expiry` distinguish *why*: an
-        immediate manual pause (the defaults) is always a hard stop, never eligible for
-        the lap penalty; a yellow-grace expiry passes the session's configured
-        yellow_post_grace_power_pct and from_yellow_expiry=True, which is what on_lap()
-        checks before applying a penalty."""
+        """Stop the cars. `from_yellow_expiry` says *why*: the end of a Dash Window passes
+        True, which is what on_lap() checks before applying the lap penalty (to a car
+        that, without power control, crosses the line anyway); an immediate manual pause
+        is never eligible. power_pct is always 0 in practice."""
         self.state = 'Paused'
         self.yellow_seconds_left = None
         self.power_pct = power_pct
         self._paused_from_yellow_expiry = from_yellow_expiry
         logger.info(f"Race {self.race_id} paused (power {power_pct}%)")
+
+    def safety_car(self):
+        """Yellow Flag - Safety Car (#73, Greg 2026-12-12): at once, every car runs on at
+        safety_car_power_pct, with no overtaking, while an "off" driver retrieves and
+        reslots their car, until the operator resumes. Not a pause: the race is slowed,
+        not stopped, so laps KEEP COUNTING and nobody is penalised. The reduced power is
+        what limits the advantage the others gain, so lapdata only allows this with
+        power_control (on GPIO they would race on at full speed)."""
+        self.state = 'SafetyCar'
+        self.yellow_seconds_left = None
+        self.power_pct = self.safety_car_power_pct
+        self._paused_from_yellow_expiry = False
+        logger.info(f"Race {self.race_id} Safety Car (power {self.power_pct}%)")
 
     def resume(self):
         self.state = 'Running'
@@ -492,7 +502,8 @@ class RaceManager:
 
     # States in which a crossing is a real lap: the cars are under power and racing.
     # Yellow is in here because its grace period keeps full power on — see yellow().
-    COUNTING_STATES = ('Running', 'Yellow')
+    # A Safety Car slows the race but doesn't stop it, so its laps count (#73).
+    COUNTING_STATES = ('Running', 'Yellow', 'SafetyCar')
 
     def on_lap(self, lane: int, crossing: Crossing, crossed_at: Optional[float] = None) -> Optional[str]:
         """
