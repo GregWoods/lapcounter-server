@@ -329,6 +329,9 @@ ESLint is configured with `--max-warnings 0` (zero tolerance).
 ```
 Builds multi-platform images (amd64, arm/v7, arm64) and pushes to DockerHub (`gregkwoods/lapcounter-server-*`).
 
+### Fast changes on the race Pi (no image build)
+A full `deploy/deploy.ps1` takes ~2h (arm/v7 wheels compiled under QEMU). For code-only changes, `deploy/pi-dev.ps1 lapdata,react` syncs the working tree into `/opt/lapcounter/src` on the Pi and restarts what changed, in seconds. `-Setup` (done 2026-12-12) installed `deploy/compose.pi-dev.yaml` as the Pi's `compose.override.yaml`, which bind-mounts that source over each image's code folder; React is built here in a node container and its bundle copied. ⚠️ While the override exists, the images' own code is ignored, even after a `deploy.ps1` pull: `-Off` removes it. A `requirements.txt` or Dockerfile change still needs `deploy.ps1`. It refuses to restart lapdata/ble/gpio while a race is under way unless `-Force`, and restarts ble with a `bluetoothctl disconnect` in between, since BlueZ keeps the powerbase link after the container stops.
+
 ## Key Backend Files
 
 - `api/app/main.py` - FastAPI app, all route definitions, DB engine setup
