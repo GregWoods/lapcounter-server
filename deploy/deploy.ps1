@@ -5,6 +5,7 @@
 #   ./deploy/deploy.ps1 -SkipBuild             # just pull+restart on the Pi
 #   ./deploy/deploy.ps1 -VerifyOnly            # health check, change nothing
 #   ./deploy/deploy.ps1 -Layer1 gpio -Services gpio   # fall back to GPIO sensors
+#   ./deploy/deploy.ps1 -Layer1 both -SkipBuild       # BLE and GPIO together (#116)
 #
 # Why this exists: a deployment is otherwise ~20 separate commands. Beyond the
 # typing, each one is a separate approval prompt when driven by an agent.
@@ -18,10 +19,11 @@ param(
     [ValidateSet('react', 'api', 'lapdata', 'gpio', 'dbwriter', 'ble')]
     [string[]]$Services = @('react', 'api', 'lapdata', 'ble', 'dbwriter'),
 
-    # Which Layer 1 publishes car_timestamp. Exactly one may run - two of them
-    # double-counts every lap. ble is the default; gpio is the fallback to the
-    # physical finish-line sensors if the powerbase misbehaves at a meet.
-    [ValidateSet('ble', 'gpio')]
+    # Which Layer 1 publishes car_timestamp. ble is the default; gpio is the fallback to
+    # the physical finish-line sensors if the powerbase misbehaves at a meet; both runs
+    # them side by side (#116): each session chooses which one counts laps (lapdata
+    # records the other's crossings), and power stays with ble.
+    [ValidateSet('ble', 'gpio', 'both')]
     [string]$Layer1 = 'ble',
 
     [switch]$SkipBuild,
@@ -104,20 +106,24 @@ if (-not $VerifyOnly) {
     # Either way the failure mode is two publishers on car_timestamp and every lap
     # counted twice. The brief overlap during `up -d` is harmless - no race is live
     # mid-deploy - and the verify step below confirms the end state.
-    $profileArg = if ($Layer1 -eq 'gpio') { '--profile gpio ' } else { '' }
-    $stale      = if ($Layer1 -eq 'gpio') { 'ble' } else { 'gpio-1 gpio-2' }
+    $profileArg = if ($Layer1 -ne 'ble') { '--profile gpio ' } else { '' }
+    $stale      = @{ ble = 'gpio-1 gpio-2'; gpio = 'ble'; both = '' }[$Layer1]
     # Every Layer 1 has its own retained status (#116), and stopping one fires its Last
     # Will (online: false), which every display would read as Track offline and lapdata
     # as a lost link that pauses the race. So once it's stopped on purpose, clear its
     # topic: an empty retained message means "not part of this setup", not "dead". The
     # sleep lets the Will land first, or it would replace the clear.
-    $staleTopic = if ($Layer1 -eq 'gpio') { 'layer1_status/ble' } else { 'layer1_status/gpio' }
+    $staleTopic = @{ ble = 'layer1_status/gpio'; gpio = 'layer1_status/ble'; both = '' }[$Layer1]
     # The pre-#116 shared layer1_status topic is cleared too: nothing reads it any more.
-    $forget     = "sleep 2 && docker exec mosquitto mosquitto_pub -r -n -t $staleTopic && docker exec mosquitto mosquitto_pub -r -n -t layer1_status"
+    $forget     = 'docker exec mosquitto mosquitto_pub -r -n -t layer1_status'
+    if ($stale) {
+        $forget = "(docker stop $stale 2>/dev/null || true) && sleep 2 && " +
+                  "docker exec mosquitto mosquitto_pub -r -n -t $staleTopic && $forget"
+    }
 
     # `pull` is REQUIRED: compose uses pull_policy:missing and every service is
     # pinned to :latest, so `up -d` alone silently keeps the old images.
-    ssh -o BatchMode=yes $PI "cd /opt/lapcounter && docker compose ${profileArg}pull && docker compose ${profileArg}up -d && (docker stop $stale 2>/dev/null || true) && $forget"
+    ssh -o BatchMode=yes $PI "cd /opt/lapcounter && docker compose ${profileArg}pull && docker compose ${profileArg}up -d && $forget"
     if ($LASTEXITCODE -ne 0) { throw 'Deployment failed on the Pi.' }
     Ok "pull + up -d complete (layer 1: $Layer1, stopped: $stale)"
     Start-Sleep -Seconds 30
@@ -129,15 +135,15 @@ $failed = @()
 
 # $profileArg matters here too: without it `ps` omits the gpio services entirely on a
 # -Layer1 gpio deploy, so a dead gpio-1 would sail through this check.
-$profileArg = if ($Layer1 -eq 'gpio') { '--profile gpio ' } else { '' }
+$profileArg = if ($Layer1 -ne 'ble') { '--profile gpio ' } else { '' }
 $state = ssh -o BatchMode=yes $PI "docker compose -f /opt/lapcounter/compose.yaml ${profileArg}ps --format '{{.Name}} {{.State}}'"
 $down  = $state | Where-Object { $_ -notmatch 'running' }
 if ($down) { $failed += "containers not running: $down" } else { Ok "all containers running" }
 
-# Exactly one Layer 1, and the one we asked for. Two publishers on car_timestamp
-# double-counts every lap, and the symptom at a meet looks like a timing fault
-# rather than a deploy fault - so fail the deploy here instead.
-$expected = if ($Layer1 -eq 'gpio') { @('gpio-1', 'gpio-2') } else { @('ble') }
+# Exactly the Layer 1s we asked for. An unexpected one is worse than a missing one:
+# lapdata would count its laps as soon as the other went offline, and the symptom at a
+# meet looks like a timing fault rather than a deploy fault - so fail the deploy here.
+$expected = @{ ble = @('ble'); gpio = @('gpio-1', 'gpio-2'); both = @('ble', 'gpio-1', 'gpio-2') }[$Layer1]
 $running  = @(ssh -o BatchMode=yes $PI "docker ps --filter name='^ble$' --filter name='^gpio-1$' --filter name='^gpio-2$' --format '{{.Names}}'") |
             Where-Object { $_ }
 if (Compare-Object $running $expected) {
@@ -151,7 +157,7 @@ if (Compare-Object $running $expected) {
 # this the script cheerfully prints "Deployment verified." for a stack that cannot
 # time a single lap. A WARNING not a failure: deploying from the workshop with the
 # powerbase switched off is entirely normal.
-if ($Layer1 -eq 'ble' -and $running -contains 'ble') {
+if ($Layer1 -ne 'gpio' -and $running -contains 'ble') {
     $bleLog = ssh -o BatchMode=yes $PI 'docker logs --tail 50 ble 2>&1'
     if ($bleLog -match 'Connected to Scalextric ARC powerbase') {
         Ok 'ble: connected to the powerbase'

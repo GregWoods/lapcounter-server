@@ -178,6 +178,7 @@ const Sessions = () => {
                                     onSave={(form) => handleUpdateSession(session.id, form)}
                                     onCancel={() => setExpanded(session.id, false)}
                                     hasPowerControl={hasPowerControl}
+                                    timers={layer1.timers}
                                     // Once started, a session's settings can be seen but not changed.
                                     readOnly={session.state !== 'NotStarted'}
                                 />
@@ -193,6 +194,7 @@ const Sessions = () => {
                                 onSave={handleCreateSession}
                                 onCancel={() => setAddingSession(false)}
                                 hasPowerControl={hasPowerControl}
+                                timers={layer1.timers}
                             />
                         </div>
                     ) : (

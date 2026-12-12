@@ -93,6 +93,7 @@ class RaceSessionWithState(SQLModel):
     yellow_lap_penalty_laps: int = 0
     min_lap_time: float = 3.0  # seconds; crossings closer than this are phantom triggers
     start_grid: str = 'BehindLine'  # 'InFrontOfLine' or 'BehindLine' — which crossing ends lap 1
+    timing_source: Optional[str] = None  # Layer 1 whose crossings count; None = lapdata decides (#116)
     scoring_method: str
     scoring_points: Optional[str]
     start_time: Optional[time]
@@ -137,6 +138,7 @@ class NextRaceSetup(SQLModel):
     safety_car_power_pct: int = 40  # % power under Yellow Flag - Safety Car (power_control only)
     yellow_lap_penalty_laps: int = 0  # laps deducted for crossing after grace expiry (GPIO-only, Points sessions only)
     min_lap_time: float = 3.0  # seconds; lapdata drops crossings closer together than this
+    timing_source: Optional[str] = None  # Layer 1 name whose crossings count; None = lapdata decides (#116)
     session_drivers: list[SessionDriverFastestLap] = []  # FastestLap sessions only
 
 

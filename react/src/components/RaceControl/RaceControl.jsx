@@ -33,8 +33,9 @@ export default function RaceControl() {
     // (it may well say Running) no longer describes anything.
     const [lapdataAlive, noteLapdataRaceState] = useLapdataAlive();
     const raceState = lapdataAlive ? lastRaceState : null;
-    // Same rule as LapCounter: Layer 1's Last Will, or BLE's powerbase link down.
-    const layer1 = useLayer1Status();
+    // Same rule as LapCounter: Layer 1's Last Will, or BLE's powerbase link down, counting
+    // only the Layer 1 that times laps and the one controlling power (#116).
+    const layer1 = useLayer1Status(raceState?.timing_source ?? null);
     const trackOnline = layer1.trackOnline;
     const [infoLoaded, setInfoLoaded] = useState(false);
     const [info, setInfo] = useState({

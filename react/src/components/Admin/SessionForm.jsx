@@ -37,7 +37,8 @@ function serializePoints(str) {
 }
 
 // readOnly shows a started session's settings as saved: every field disabled, no Save.
-export default function SessionForm({ initial, meetingId, onSave, onCancel, hasPowerControl, previousYellowGraceSeconds, readOnly = false }) {
+// timers: the online Layer 1s that can time laps (useLayer1Status), finest first.
+export default function SessionForm({ initial, meetingId, onSave, onCancel, hasPowerControl, previousYellowGraceSeconds, timers = [], readOnly = false }) {
     const [form, setForm] = useState(() => ({
         session_type: initial?.session_type ?? 'Points',
         end_condition_info: initial?.end_condition_info ?? DEFAULT_LAPS,
@@ -51,6 +52,10 @@ export default function SessionForm({ initial, meetingId, onSave, onCancel, hasP
         yellow_lap_penalty_laps: initial?.yellow_lap_penalty_laps ?? DEFAULT_YELLOW_LAP_PENALTY_LAPS,
         start_grid: initial?.start_grid ?? 'BehindLine',
         min_lap_time: initial?.min_lap_time ?? DEFAULT_MIN_LAP_TIME,
+        // A new session with two Layer 1s running picks the finest one (Greg, 2026-12-12:
+        // GPIO); a saved null stays null, which lapdata resolves the same way.
+        timing_source: initial ? (initial.timing_source ?? null)
+            : (timers.length > 1 ? timers[0].name : null),
         scoring_points: initial ? parsePoints(initial.scoring_points) : DEFAULT_POINTS,
     }));
     const [saving, setSaving] = useState(false);
@@ -65,6 +70,9 @@ export default function SessionForm({ initial, meetingId, onSave, onCancel, hasP
     // Layer 1 without one. Editing follows the Layer 1 running now; viewing shows what the
     // session was saved with: a lap penalty that is switched on.
     const showSafetyCar = hasPowerControl;
+    // Which Layer 1 counts laps (#116): a choice only when two that can time laps are
+    // online. Viewing a started session shows a choice that was made.
+    const showTimingSource = readOnly ? !!form.timing_source : timers.length > 1;
     const showLapPenalty = readOnly
         ? form.yellow_lap_penalty_laps > 0
         : !hasPowerControl;
@@ -105,6 +113,7 @@ export default function SessionForm({ initial, meetingId, onSave, onCancel, hasP
                 ? (form.yellow_lap_penalty_laps || DEFAULT_YELLOW_LAP_PENALTY_LAPS) : 0,
             start_grid: form.start_grid,
             min_lap_time: form.min_lap_time || DEFAULT_MIN_LAP_TIME,
+            timing_source: form.timing_source || null,
             scoring_method: isFastestLap ? 'FastestLap' : 'PositionPoints',
             scoring_points: isFastestLap ? null : serializePoints(form.scoring_points),
         };
@@ -209,6 +218,22 @@ export default function SessionForm({ initial, meetingId, onSave, onCancel, hasP
                 </div>
                 <p className="admin-form-hint">Crossings closer together than this are ignored as false triggers. Set below your fastest genuine lap.</p>
             </div>
+            {showTimingSource && (
+                <div className="admin-form-field-group">
+                    <div className="admin-form-row">
+                        <label>Count laps from</label>
+                        <select value={form.timing_source ?? ''} onChange={e => set('timing_source', e.target.value || null)}>
+                            <option value="">Automatic{timers[0] ? ` (${timers[0].label})` : ''}</option>
+                            {timers.map(t => <option key={t.name} value={t.name}>{t.label}</option>)}
+                            {/* A saved choice that isn't running now still shows as itself. */}
+                            {form.timing_source && !timers.some(t => t.name === form.timing_source) && (
+                                <option value={form.timing_source}>{form.timing_source} (not running)</option>
+                            )}
+                        </select>
+                    </div>
+                    <p className="admin-form-hint">Both are running. Laps count from this one only; the other&apos;s crossings are recorded for comparison. If it goes offline, the race pauses.</p>
+                </div>
+            )}
             {/* No yellow flag in a Fastest Lap race (#73), so nothing to set. */}
             {!isFastestLap && (
             <div className="admin-form-section">

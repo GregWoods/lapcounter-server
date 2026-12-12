@@ -20,8 +20,9 @@ log = logging.getLogger(__name__)
 _conn = None
 
 # What lapdata's race manager can make of a crossing (race_manager.CROSSING_OUTCOMES), and
-# what migration 008's CHECK constraint allows. Kept in step with both by hand.
-OUTCOMES = ('counted', 'start_line', 'yellow_flag', 'baseline', 'too_short')
+# what migration 012's CHECK constraint allows. Kept in step with both by hand.
+# 'other_source' is a crossing from the Layer 1 that isn't the race's timing source (#116).
+OUTCOMES = ('counted', 'start_line', 'yellow_flag', 'baseline', 'too_short', 'other_source')
 
 
 def get_conn():

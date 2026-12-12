@@ -542,6 +542,7 @@ def _build_race_setup(dbsession, race):
         safety_car_power_pct=race_session.safety_car_power_pct,
         yellow_lap_penalty_laps=race_session.yellow_lap_penalty_laps,
         min_lap_time=race_session.min_lap_time,
+        timing_source=race_session.timing_source,
         session_drivers=session_drivers,
     )
 

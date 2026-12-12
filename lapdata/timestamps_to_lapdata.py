@@ -72,6 +72,14 @@ _race_lock = threading.RLock()
 _layer1_statuses: dict = {}
 _layer1_capabilities: list = []
 
+# Which Layer 1's crossings count (#116), as (race_id, name), fixed for a race once it is
+# under way, so no driver's laps ever mix two clocks (no automatic switch if it fails: the
+# race pauses instead). The other Layer 1's crossings are recorded as OTHER_SOURCE, for
+# comparing the two (#117). See timing_source().
+_race_timing_source: tuple | None = None
+_warned_unknown_source: set = set()
+OTHER_SOURCE = 'other_source'
+
 # Hardware-level: the last crossing seen per lane, for phantom-trigger filtering. None
 # means "no crossing to compare against", which is where every lane starts and what
 # lights-out resets them to — so the first crossing of a race is never filtered.
@@ -226,6 +234,72 @@ def _check_sequence(lane: int, source, seq, car_seq):
                          f"time covers more than one lap.")
 
 
+def _choose_timing_source() -> str | None:
+    """The Layer 1 whose crossings should count right now (#116). The session's choice
+    (sessions.timing_source) if that Layer 1 is known; otherwise the online one that can
+    time laps, and with more than one, the finest timing_resolution_ms (Greg, 2026-12-12:
+    GPIO's 1 ms over BLE's 10 ms), so the default comes from capabilities, not a name.
+    None when no Layer 1 has said anything: count every crossing, as before #116.
+
+    Choosing by name is the deliberate exception to "never branch on the Layer 1 name":
+    the operator picked a device, rather than behaviour depending on the hardware."""
+    chosen = race.timing_source
+    if chosen:
+        if chosen in _layer1_statuses:
+            return chosen
+        if race.race_id not in _warned_unknown_source:
+            _warned_unknown_source.add(race.race_id)
+            logger.warning(f"Session's timing source {chosen!r} isn't running (Layer 1s: "
+                           f"{sorted(_layer1_statuses)}); choosing one automatically")
+    timers = [name for name, s in _layer1_statuses.items()
+              if s.get('online') is not False and 'lap_timing' in (s.get('capabilities') or [])]
+    if not timers:
+        return None
+    return min(timers, key=lambda n: (_layer1_statuses[n].get('timing_resolution_ms') or float('inf'), n))
+
+
+def timing_source() -> str | None:
+    """The Layer 1 whose crossings count for the current race. Fixed the first time it is
+    asked while the race is under way (lights-out asks at once), so a Layer 1 appearing or
+    disappearing mid-race never moves a driver's laps onto another clock."""
+    global _race_timing_source
+    if _race_timing_source is not None and _race_timing_source[0] == race.race_id:
+        return _race_timing_source[1]
+    source = _choose_timing_source()
+    if (source is not None and race.race_id is not None
+            and (race.state in RaceManager.COUNTING_STATES or race.state == 'Paused')):
+        _race_timing_source = (race.race_id, source)
+        logger.info(f"Race {race.race_id}: counting laps from {source} "
+                    f"(Layer 1s: {sorted(_layer1_statuses)})")
+    return source
+
+
+def _record_other_source(lane: int, crossing: Crossing, arrival: float, layer1):
+    """A crossing from the Layer 1 that isn't the timing source: never a lap, and it never
+    reaches the race manager. Recorded in driver_laps (outcome other_source, with its own
+    clock and counter) while the race is counting, for comparing the two (#117)."""
+    if race.race_id is None or race.state not in RaceManager.COUNTING_STATES:
+        return
+    driver = race.drivers.get(lane)
+    if driver is None or driver.finished:
+        return
+    local = anchors.to_local(crossing.clock, crossing.counter_ms)
+    client.publish('driver_lap', qos=1, payload=json.dumps({
+        'race_id': race.race_id,
+        'driver_id': driver.driver_id,
+        'lane': lane,
+        'outcome': OTHER_SOURCE,
+        'lap_number': None,
+        'lap_time': None,
+        'clock': crossing.clock,
+        'counter_ms': crossing.counter_ms,
+        'timing': None,
+        'crossed_at': _to_unix(local if local is not None else arrival),
+    }))
+    logger.info(f"other_source: lane={lane} from {layer1} counter={crossing.counter_ms}ms "
+                f"clock={crossing.clock} (timing source is {timing_source()})")
+
+
 def handle_car_timestamp(data: dict, arrival: float):
     """Process a raw hardware crossing. Filters phantoms, publishes lap, updates race state."""
     lane = data['car']
@@ -245,6 +319,15 @@ def handle_car_timestamp(data: dict, arrival: float):
 
     # Every crossing doubles as a clock sample, on top of the layer1_clock heartbeat.
     anchors.observe(crossing.clock, crossing.counter_ms, arrival)
+
+    # With BLE and GPIO both running, every lap arrives twice (#116): only the timing
+    # source's crossings go any further, so the phantom filter below and the race manager
+    # only ever see one Layer 1's clock per car.
+    source = timing_source()
+    layer1 = data.get('layer1')
+    if source is not None and layer1 != source:
+        _record_other_source(lane, crossing, arrival, layer1)
+        return
 
     # Phantom filter, on Layer 1's counter rather than arrival times: a delayed
     # notification must not be able to push two genuine crossings under MINIMUM_LAP_TIME
@@ -455,6 +538,7 @@ def _lights_out(generation: int):
                 return
             race.start(go)
             prev_crossing = [None] * 6
+            timing_source()   # fixes the race's timing source at lights-out (#116)
             _schedule_end_timer()
             publish_race_state()
         # Outside the lock: an HTTP call (5s timeout) must not hold up the crossings
@@ -541,6 +625,7 @@ def _load_pending(pending: dict, target_laps: int | None = None):
         safety_car_power_pct=pending.get('safety_car_power_pct', 40),
         yellow_lap_penalty_laps=pending.get('yellow_lap_penalty_laps', 0),
         min_lap_time=pending.get('min_lap_time'),
+        timing_source=pending.get('timing_source'),
     )
 
 
@@ -637,6 +722,7 @@ def handle_race_control(data: dict, arrival: float):
         race.start(arrival)
         # Forget the previous race's crossings so no phantom laps bleed across race start
         prev_crossing = [None] * 6
+        timing_source()   # fixes the race's timing source at lights-out (#116)
         _schedule_end_timer()
         publish_race_state()
 
@@ -920,6 +1006,9 @@ def publish_race_state():
     # here rather than in RaceManager.to_dict() — see _api_reachable above.
     state_dict['api_reachable'] = _api_reachable
     state_dict['capabilities'] = _layer1_capabilities
+    # Which Layer 1 counts laps (#116): displays show Track offline only when that one, or
+    # one that controls power, is down. None = every Layer 1 matters, as before.
+    state_dict['timing_source'] = timing_source()
     # Retained, so a subscriber that (re)connects gets the current state at once (#76).
     # This is also how the race lifecycle reaches the DB: the API's race_state subscriber
     # reconciles each one (Running, Finished, the session auto-end, #79), so lapdata
@@ -933,6 +1022,10 @@ def handle_layer1_status(name: str, data: dict | None):
     purpose (deploy.ps1 stopping the one not in use), so it is forgotten, not offline.
     Never branch on the name here or anywhere downstream, only on capabilities."""
     global _layer1_capabilities
+    # Asked before this status is stored, so a timing source going offline is still the
+    # timing source when deciding whether that matters.
+    source = timing_source()
+    previous = _layer1_statuses.get(name) or {}
     if data is None:
         _layer1_statuses.pop(name, None)
     else:
@@ -945,6 +1038,14 @@ def handle_layer1_status(name: str, data: dict | None):
     # it was down arrive on reconnect and must count, so BLE asks for the pause itself
     # once they're in.
     if data.get('online') is False:
+        # With two Layer 1s (#116), losing the one that doesn't count laps leaves nothing
+        # uncounted, unless it controls power: BLE holds power at 0 when it loses the
+        # broker, so the cars have stopped anyway (Greg, 2026-12-12).
+        capabilities = data.get('capabilities') or previous.get('capabilities') or []
+        if source is not None and name != source and 'power_control' not in capabilities:
+            logger.warning(f"Layer 1 ({name}) went offline; laps come from {source}, so the "
+                           f"race carries on")
+            return
         with _race_lock:
             if _stop_race(f"Layer 1 ({name}) went offline"):
                 publish_race_state()
