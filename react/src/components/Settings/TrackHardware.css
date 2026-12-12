@@ -1,0 +1,46 @@
+.track-hardware {
+    margin-top: 1.5rem;
+    color: #e6e6e6;
+}
+
+.track-hardware-status {
+    font-size: 1.1rem;
+    margin: 0.5rem 0 1rem;
+}
+
+.track-hardware-status.is-connected {
+    color: #2e9e4f;
+}
+
+.track-hardware-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 1rem;
+}
+
+.track-hardware-table th,
+.track-hardware-table td {
+    text-align: left;
+    padding: 0.4rem 0.6rem;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+}
+
+.track-hardware-table td:last-child {
+    text-align: right;
+}
+
+.track-hardware-table td:nth-child(2),
+.track-hardware-table td:last-child,
+.track-hardware-table th {
+    white-space: nowrap;
+}
+
+.track-hardware-table th {
+    color: #9a9a9a;
+    font-weight: 500;
+}
+
+.track-hardware-chosen {
+    font-weight: 600;
+    color: #2e9e4f;
+}

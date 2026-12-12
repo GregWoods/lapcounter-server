@@ -120,6 +120,7 @@ services:
       # - MOCK_DROP_EVERY_S=60
       # - MOCK_WRITE_FAIL_RATE=0.2
       # - MOCK_NO_COMMAND_CHARACTERISTIC=true
+      # - MOCK_EXTRA_POWERBASES=1        # more powerbases in range, for Settings > Track hardware (#118)
     depends_on:
       - mosquitto
     restart: unless-stopped

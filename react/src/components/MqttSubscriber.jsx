@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import mqtt from 'mqtt';
 
 
-const MqttSubscriber = ({ mqttHost, onRaceStateMessage, onRaceControlMessage, onAdminUpdateMessage, onLayer1StatusMessage, clientRef, debug }) => {
+const MqttSubscriber = ({ mqttHost, onRaceStateMessage, onRaceControlMessage, onAdminUpdateMessage, onLayer1StatusMessage, onBleScanMessage, clientRef, debug }) => {
 
     const [client, setClient] = useState(null);
 
@@ -58,6 +58,13 @@ const MqttSubscriber = ({ mqttHost, onRaceStateMessage, onRaceControlMessage, on
             });
         }
 
+        if (onBleScanMessage) {
+            // Retained: the powerbases BLE last saw, for Settings → Track hardware (#118).
+            client.subscribe('ble_scan', { qos: 0 }, (error) => {
+                if (error) console.log('Subscribe error (ble_scan)', error);
+            });
+        }
+
         const handleConnect = () => {
             if (debug) console.log('Mqtt Connected');
         };
@@ -81,6 +88,9 @@ const MqttSubscriber = ({ mqttHost, onRaceStateMessage, onRaceControlMessage, on
             }
             if (topic === 'race_control' && onRaceControlMessage) {
                 onRaceControlMessage(parsed);
+            }
+            if (topic === 'ble_scan' && onBleScanMessage) {
+                onBleScanMessage(parsed);
             }
             if (topic === 'admin_update' && onAdminUpdateMessage) {
                 onAdminUpdateMessage(parsed);

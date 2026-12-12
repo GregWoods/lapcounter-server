@@ -13,6 +13,8 @@
 #   MOCK_DROP_EVERY_S=                 disconnect this long after every connect
 #   MOCK_WRITE_FAIL_RATE=0             0-1 chance a Command write fails (exercises the retry)
 #   MOCK_NO_COMMAND_CHARACTERISTIC=    true: behave like an ARC One, rejecting every write
+#   MOCK_EXTRA_POWERBASES=0            more powerbases that only advertise, to try Admin's
+#                                      choice (#118); connecting to one fails as not found
 
 import asyncio
 import collections
@@ -60,6 +62,9 @@ mock_bleak.configure(
         no_command_characteristic=_env('MOCK_NO_COMMAND_CHARACTERISTIC', '').lower() in ('1', 'true', 'yes'),
     ),
     slot_interval_s=float(_env('MOCK_SLOT_INTERVAL_MS', '50')) / 1000,
+    # A real scan takes seconds; so does this one, so Admin's Scanning… is visible.
+    extra_powerbases=int(_env('MOCK_EXTRA_POWERBASES', '0')),
+    scan_s=3.0,
 )
 
 # ------------------------------------------------------- double Layer 1 guard

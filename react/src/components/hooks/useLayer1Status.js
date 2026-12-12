@@ -27,11 +27,13 @@ export default function useLayer1Status() {
 // powerbase_connected false when the powerbase link is down (power can't be cut then).
 // A Layer 1 that says neither is online.
 // capabilities: what the attached hardware can do between them.
+// errors: why a Layer 1 isn't working, as codes (see utils/layer1Errors.js; BLE only, #118).
 export function summarizeLayer1(statuses) {
     const all = Object.values(statuses ?? {});
     return {
         seen: statuses != null,
         trackOnline: all.every(s => s.online !== false && s.powerbase_connected !== false),
         capabilities: [...new Set(all.flatMap(s => s.capabilities ?? []))],
+        errors: all.filter(s => s.online !== false && s.error).map(s => s.error),
     };
 }

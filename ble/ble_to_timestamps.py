@@ -281,6 +281,13 @@ _power_hold: str | None = None
 _pause_request_due: float | None = None   # time.monotonic() from which to ask lapdata to pause
 _last_race_state_at = time.monotonic()
 _powerbase_connected = False
+# Which powerbase, and how the link is going (#118): shown in Admin and on every display.
+_configured_address: str | None = None   # chosen in Admin, from the retained ble_config
+_connected_powerbase: dict | None = None  # {'name', 'address'} while connected
+_ble_error: str | None = 'connecting'     # why not connected (classify_ble_error), else None
+_scan_requested = False                   # Admin's Scan: drop the link and look around
+_last_scan: list = []                     # [{'name', 'address', 'rssi'}], strongest first
+_last_race_state_name: str | None = None  # whether a race is under way (see _race_under_way)
 
 mqtt_client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
 
@@ -300,6 +307,12 @@ def _layer1_status(online: bool = True) -> str:
         'timing_resolution_ms': 10,
         'online': online,
         'powerbase_connected': _powerbase_connected and online,
+        # Which powerbase, and if not connected, why (#118). `address_fixed`: BLE_ADDRESS
+        # is set, so Admin's choice is ignored.
+        'powerbase': _connected_powerbase if (_powerbase_connected and online) else None,
+        'chosen_address': device_address or _configured_address,  # = chosen_address(), defined below
+        'address_fixed': bool(device_address),
+        'error': None if (_powerbase_connected or not online) else _ble_error,
     })
 
 
@@ -642,7 +655,8 @@ def handle_race_state(data: dict):
     mean full power — a lapdata dying while Paused would set cars moving with marshals
     on track. While held (see _power_hold), a racing state keeps them stopped and asks
     lapdata again to pause; the first state that isn't racing ends the hold."""
-    global _last_seen_power_pct, _last_race_state_at, _power_hold
+    global _last_seen_power_pct, _last_race_state_at, _power_hold, _last_race_state_name
+    _last_race_state_name = data.get('state')
     if data.get('state') == 'Offline':
         hold_power('lapdata is offline')
         return
@@ -662,8 +676,14 @@ def handle_race_state(data: dict):
 
 def on_mqtt_message(_client, _userdata, msg):
     try:
+        if msg.topic == 'ble_config':
+            # An empty retained message clears the choice.
+            handle_ble_config(json.loads(msg.payload) if msg.payload else None)
+            return
         data = json.loads(msg.payload.decode('utf-8', 'ignore'))
-        if msg.topic == 'race_control':
+        if msg.topic == 'ble_command':
+            handle_ble_command(data)
+        elif msg.topic == 'race_control':
             handle_race_control(data)
         elif msg.topic == 'race_state':
             handle_race_state(data)
@@ -677,6 +697,9 @@ def on_mqtt_connect(client, _userdata, _flags, _reason_code, _properties):
     # a container restart mid-pause learns the race is Paused before run()'s connect-time
     # power write, rather than putting cars back on full power.
     client.subscribe('race_state')
+    # The powerbase chosen in Admin (retained, from the API) and Admin's Scan (#118).
+    client.subscribe('ble_config')
+    client.subscribe('ble_command')
     # Retained: a browser or lapdata connecting mid-meet needs the answer immediately,
     # the same reason race_state itself is meant to be browser-independent.
     _publish_layer1_status(client)
@@ -740,19 +763,139 @@ def _name_matches(device, adv) -> bool:
     return False
 
 
-async def find_device_address() -> str:
-    if device_address:
-        return device_address
+# --- Which powerbase (#118) ---
+#
+# The operator picks it in Admin (Settings → Track hardware); the API stores it and
+# publishes it on the retained `ble_config` topic, so a restarted container has it at
+# once. BLE_ADDRESS, if set, overrides it (a fixed install). With neither, a scan that
+# finds exactly one powerbase connects to it; two in range (a club with two tracks) is
+# never guessed, since laps from the wrong track would simply be counted.
 
-    logger.info(f"Scanning for a BLE device whose name starts with '{device_name.strip()}'...")
-    device = await BleakScanner.find_device_by_filter(_name_matches, timeout=scan_timeout)
-    if device is None:
-        raise TimeoutError(
-            f"No BLE device named '{device_name.strip()}*' found within {scan_timeout}s. "
-            f"Set BLE_ADDRESS to the powerbase's MAC to skip discovery."
-        )
-    logger.info(f"Discovered '{device.name}' at {device.address}")
-    return device.address
+class PowerbaseError(Exception):
+    """A connection problem with a known cause, carried to the displays as `code`."""
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def classify_ble_error(e: Exception) -> str:
+    """The code layer1_status/ble reports for a failed connect, so the screen can say
+    what to do rather than just "Track offline". bleak's errors are mostly strings from
+    BlueZ, so this matches text. ⚠️ A powerbase held by a phone's ARC app stops
+    advertising, so it looks exactly like one that is off: both are `not_found`."""
+    if isinstance(e, PowerbaseError):
+        return e.code
+    text = f"{type(e).__name__} {e}".lower()
+    if any(s in text for s in ('no bluetooth adapters', 'notready', 'not ready',
+                               'not powered', 'rfkill', 'blocked')):
+        return 'adapter_unavailable'
+    if any(s in text for s in ('inprogress', 'in progress', 'alreadyconnected',
+                               'already connected')):
+        return 'in_use'
+    if any(s in text for s in ('not found', 'notfound')):
+        return 'not_found'
+    return 'connect_failed'
+
+
+def chosen_address() -> str | None:
+    """The powerbase to connect to: BLE_ADDRESS, else the one chosen in Admin, else None
+    (scan and take the only one in range)."""
+    return (device_address or _configured_address or None)
+
+
+def handle_ble_config(data: dict | None):
+    """The retained choice from Admin. None (a cleared topic) or an empty address means
+    "no choice": take the only powerbase in range. run() moves to a new choice once no
+    race is under way (see _should_drop_link)."""
+    global _configured_address
+    address = ((data or {}).get('powerbase_address') or '').strip().upper()
+    _configured_address = address or None
+    if device_address and _configured_address and _configured_address != device_address.upper():
+        logger.warning(f"Admin chose powerbase {_configured_address}, but BLE_ADDRESS "
+                       f"({device_address}) overrides it.")
+    else:
+        logger.info(f"Powerbase choice: {_configured_address or 'the only one in range'}")
+    _publish_layer1_status()
+
+
+def handle_ble_command(data: dict):
+    """`scan` from Admin's Track hardware panel. A connected powerbase doesn't advertise,
+    so scanning means dropping the link first, which with cars on track is the Track
+    offline case: refused while a race is under way."""
+    global _scan_requested
+    if data.get('command') != 'scan':
+        return
+    if _race_under_way():
+        logger.warning(f"Scan refused: the race is {_last_race_state_name}")
+        _publish_scan(refused='race_under_way')
+        return
+    _scan_requested = True
+    _publish_scan(scanning=True)   # at once, replacing any earlier refusal
+
+
+def _race_under_way() -> bool:
+    """Not a moment to drop the powerbase link: cars may be on track, and a different
+    powerbase would be a different track's laps."""
+    return _last_race_state_name in RACING_STATES or _last_race_state_name == 'Paused'
+
+
+def _should_drop_link(connected_address: str) -> bool:
+    """Checked once a second while connected: a scan was asked for, or Admin chose a
+    different powerbase. Either waits until no race is under way."""
+    wanted = chosen_address()
+    moving = wanted is not None and wanted.upper() != connected_address.upper()
+    return (_scan_requested or moving) and not _race_under_way()
+
+
+def _publish_scan(scanning: bool = False, refused: str | None = None):
+    """Retained, so Admin shows the last scan when it opens."""
+    mqtt_client.publish('ble_scan', json.dumps({
+        'scanning': scanning, 'refused': refused, 'powerbases': _last_scan,
+    }), retain=True)
+
+
+async def scan_powerbases() -> list:
+    """Every powerbase advertising nearby, strongest signal first."""
+    global _last_scan
+    logger.info(f"Scanning for powerbases ('{device_name.strip()}*', {scan_timeout}s)...")
+    _publish_scan(scanning=True)
+    try:
+        found = await BleakScanner.discover(timeout=scan_timeout, return_adv=True)
+    finally:
+        # Even on failure (no adapter), so the panel doesn't say "Scanning" forever.
+        _publish_scan()
+    _last_scan = sorted(
+        ({'name': (getattr(adv, 'local_name', None) or getattr(device, 'name', None) or '').strip(),
+          'address': device.address.upper(), 'rssi': getattr(adv, 'rssi', None)}
+         for device, adv in found.values() if _name_matches(device, adv)),
+        key=lambda p: -(p['rssi'] if p['rssi'] is not None else -999))
+    _publish_scan()
+    logger.info(f"Found {len(_last_scan)} powerbase(s): "
+                f"{', '.join(p['address'] for p in _last_scan) or 'none'}")
+    return _last_scan
+
+
+async def find_device_address(found: list | None = None) -> str:
+    """`found`: a scan just made (Admin's Scan), so as not to scan twice."""
+    wanted = chosen_address()
+    if wanted:
+        return wanted
+    if found is None:
+        found = await scan_powerbases()
+    if not found:
+        raise PowerbaseError('not_found', f"No powerbase named '{device_name.strip()}*' found "
+                                          f"within {scan_timeout}s.")
+    if len(found) > 1:
+        raise PowerbaseError('choose_powerbase', f"{len(found)} powerbases in range: choose "
+                                                 f"one in Admin (Settings → Track hardware).")
+    return found[0]['address']
+
+
+def _powerbase_name(address: str) -> str:
+    for p in _last_scan:
+        if p['address'] == address.upper():
+            return p['name']
+    return device_name.strip()
 
 
 async def _subscribe_clock_heartbeat(client):
@@ -776,11 +919,17 @@ async def _subscribe_clock_heartbeat(client):
 async def run():
     global _bleak_client, _ble_loop, _timestamps_halted, _power_retry_at, _power_retry_delay
     global _last_heartbeat_at, _disconnected_at, _powerbase_connected
+    global _scan_requested, _connected_powerbase, _ble_error
     attempts_since_drop = 0
     _publish_layer1_status()  # not connected yet: displays say the track is offline
     while True:
         try:
-            address = await find_device_address()
+            scanned = None
+            if _scan_requested:
+                # Asked for by Admin, while no race was under way (handle_ble_command).
+                _scan_requested = False
+                scanned = await scan_powerbases()
+            address = await find_device_address(scanned)
             logger.info(f"Connecting to {address}...")
             async with BleakClient(address) as client:
                 if _disconnected_at is None:
@@ -848,19 +997,32 @@ async def run():
                 _disconnected_at = None
                 attempts_since_drop = 0
                 _powerbase_connected = True
+                _connected_powerbase = {'name': _powerbase_name(address), 'address': address.upper()}
+                _ble_error = None
                 _publish_layer1_status()
                 while client.is_connected:
                     await asyncio.sleep(1)
                     await _retry_power_if_due()
                     check_race_state_timeout()
-                logger.warning("BLE connection dropped.")
+                    if _should_drop_link(address):
+                        logger.info("Dropping the powerbase link: "
+                                    + ("a scan was asked for" if _scan_requested else
+                                       f"Admin chose {chosen_address()}"))
+                        break
+                else:
+                    logger.warning("BLE connection dropped.")
         except Exception as e:
             # exc_info matters here: this wraps discovery, connection, start_notify and
             # the whole connected lifetime, several bleak exceptions stringify to almost
             # nothing, and a real programming error would otherwise look identical to
             # "powerbase out of range" — on the only diagnostic surface available at a
             # meet with no network.
-            logger.error(f"BLE error: {e}", exc_info=True)
+            _ble_error = classify_ble_error(e)
+            if isinstance(e, PowerbaseError):
+                logger.error(f"BLE: {e}")   # expected, needs no traceback
+            else:
+                logger.error(f"BLE error ({_ble_error}): {e}", exc_info=True)
+            _publish_layer1_status()
         finally:
             _bleak_client = None
             _ble_loop = None
@@ -870,6 +1032,8 @@ async def run():
                 # Power can't be cut over a dead link, so the next best thing: every
                 # display says the track is offline, so drivers stop.
                 _powerbase_connected = False
+                _connected_powerbase = None
+                _ble_error = 'connecting'
                 _publish_layer1_status()
 
         # Retry fast at first, then back off. ⚠️ Every second we are not subscribed is a

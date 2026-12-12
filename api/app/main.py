@@ -53,6 +53,7 @@ async def lifespan(_app: FastAPI):
     # The race lifecycle (Running, Finished, session auto-end) is persisted from lapdata's
     # race_state, not POSTed by lapdata (#79). See race_lifecycle.py.
     client = race_state_subscriber.start(engine, settings.MQTT_HOSTNAME, settings.MQTT_PORT)
+    _app.state.mqtt_client = client   # PUT /settings publishes the powerbase choice on it
     try:
         yield
     finally:
@@ -903,14 +904,23 @@ def get_app_settings(dbsession: SessionDep):
 
 
 @app.put("/settings")
-def put_app_settings(update: app_settings.AppSettingsUpdate, dbsession: SessionDep):
+def put_app_settings(update: app_settings.AppSettingsUpdate, dbsession: SessionDep, request: Request):
     try:
         changes = app_settings.validate_update(update)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    address = changes.get("ble_powerbase_address")
+    current = dbsession.get(AppSetting, "ble_powerbase_address")
+    address_changed = address is not None and address != (current.value if current else "")
+    if address_changed and dbsession.exec(select(Race).where(Race.state == 'Running')).first():
+        # A different powerbase is a different track. `ble` waits for the race to end
+        # anyway (#118), but saying so here beats a choice that silently does nothing yet.
+        raise HTTPException(status_code=409, detail="A race is running: change the powerbase after it ends")
     for key, value in changes.items():
         dbsession.merge(AppSetting(key=key, value=value))
     dbsession.commit()
+    if address_changed:
+        race_state_subscriber.publish_ble_config(request.app.state.mqtt_client, address)
     return get_app_settings(dbsession)
 
 
