@@ -981,6 +981,11 @@ def test_status_names_the_powerbase_or_says_why_not(powerbase_choice, monkeypatc
 
 @pytest.mark.parametrize('error, code', [
     (Exception('No Bluetooth adapters found.'), 'adapter_unavailable'),
+    # #135: what bleak raised on the race Pi with Bluetooth rfkill-blocked.
+    (Exception('No powered Bluetooth adapters found. Turn on Bluetooth and try again.'),
+     'adapter_unavailable'),
+    (type('BleakBluetoothNotAvailableError', (Exception,), {})('anything'),
+     'adapter_unavailable'),
     (Exception('[org.bluez.Error.NotReady] Resource Not Ready'), 'adapter_unavailable'),
     (Exception('[org.bluez.Error.InProgress] Operation already in progress'), 'in_use'),
     (Exception('Device with address AA:00:00:00:00:01 was not found.'), 'not_found'),

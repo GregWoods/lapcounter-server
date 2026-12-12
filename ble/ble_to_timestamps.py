@@ -786,7 +786,10 @@ def classify_ble_error(e: Exception) -> str:
     if isinstance(e, PowerbaseError):
         return e.code
     text = f"{type(e).__name__} {e}".lower()
-    if any(s in text for s in ('no bluetooth adapters', 'notready', 'not ready',
+    # bleak's BleakBluetoothNotAvailableError says "No powered Bluetooth adapters found"
+    # when rfkill has the adapter off (#135), so match the class name as well as the text.
+    if any(s in text for s in ('bluetoothnotavailable', 'no bluetooth adapters',
+                               'no powered bluetooth adapters', 'notready', 'not ready',
                                'not powered', 'rfkill', 'blocked')):
         return 'adapter_unavailable'
     if any(s in text for s in ('inprogress', 'in progress', 'alreadyconnected',
