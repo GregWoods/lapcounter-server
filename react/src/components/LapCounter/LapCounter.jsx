@@ -90,8 +90,10 @@ const LapCounter = () => {
     const [lapdataAlive, noteLapdataRaceState] = useLapdataAlive();
     // Every Layer 1's retained layer1_status/<name>. A dead one, or BLE's powerbase link
     // down (the one loss where power can't be cut, so this screen telling drivers to stop
-    // is all there is), is Track offline.
-    const layer1 = useLayer1Status();
+    // is all there is), is Track offline. With BLE and GPIO both running, only the one
+    // counting laps (race_state.timing_source) and the one controlling power count (#116).
+    const [timingSource, setTimingSource] = useState(null);
+    const layer1 = useLayer1Status(timingSource);
     const trackOnline = layer1.trackOnline;
 
     const [racePhase, setRacePhase] = useState(pendingRace?.lane_assignments ? 'getready' : null);
@@ -114,6 +116,7 @@ const LapCounter = () => {
         // lapdata's Last Will: says nothing about the race, so leave the last real state
         // on screen behind the offline modal rather than treating it as a new race.
         if (state === 'Offline') return;
+        setTimingSource(raceState.timing_source ?? null);
 
         // Reconcile identity against the DB (authoritative for which race is
         // current). A race_state for a different race than the one we're showing is

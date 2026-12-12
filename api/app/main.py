@@ -337,11 +337,13 @@ def get_running_race_recovery(dbsession: SessionDep):
         laps.setdefault(str(driver_id), []).append(float(lap_time))
     # Every stored crossing per driver, void ones included (#86). With the grid behind the
     # line, the start-line crossing is what says a driver with no laps has started at all.
+    # Not other_source (#116): those are the other Layer 1's view, which the race manager
+    # never saw, so counting them would have a driver crossing twice as often.
     crossings: dict[str, int] = {
         str(driver_id): n for driver_id, n in dbsession.exec(
             select(DriverRace.driver_id, func.count(DriverLap.id))
             .join(DriverLap, DriverLap.driver_race_id == DriverRace.id)
-            .where(DriverRace.race_id == running.id)
+            .where(DriverRace.race_id == running.id, DriverLap.outcome != 'other_source')
             .group_by(DriverRace.driver_id)
         ).all()
     }

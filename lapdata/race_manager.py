@@ -101,6 +101,7 @@ class RaceManager:
         self.race_fastest_lap: float = 999.999
         self.yellow_grace_seconds: float = 5.0
         self.min_lap_time: Optional[float] = None  # seconds; None = use default_min_lap_time
+        self.timing_source: Optional[str] = None  # the session's Layer 1 for lap counting (#116)
         # lapdata's MINIMUM_LAP_TIME, set by timestamps_to_lapdata: the floor when the
         # staged race has no session setting. None = no floor.
         self.default_min_lap_time: Optional[float] = None
@@ -150,8 +151,12 @@ class RaceManager:
                     session_drivers=None, yellow_grace_seconds: float = 5.0,
                     safety_car_power_pct: int = 40,
                     yellow_lap_penalty_laps: int = 0,
-                    min_lap_time: Optional[float] = None):
+                    min_lap_time: Optional[float] = None,
+                    timing_source: Optional[str] = None):
         """Load a pending race lineup. Call before start()."""
+        # The session's choice of Layer 1 to count laps from (#116), or None. Only held
+        # here; timestamps_to_lapdata decides which crossings reach on_lap().
+        self.timing_source = timing_source
         self.race_id = race_id
         self.race_number = race_number
         self.count_first_crossing = count_first_crossing

@@ -118,6 +118,7 @@ class RaceSession(SQLModel, table=True):
     yellow_lap_penalty_laps: int = Field(default=0)  # laps deducted for crossing after grace expiry (GPIO-only substitute; Points sessions only, 0 = no penalty)
     min_lap_time: float = Field(default=3.0)  # seconds; lapdata drops crossings closer together than this as phantom triggers
     start_grid: str = Field(default='BehindLine')   # 'InFrontOfLine' or 'BehindLine' — which crossing ends lap 1 (see CLAUDE.md "Discarded first crossing")
+    timing_source: Optional[str] = Field(default=None, max_length=20)  # Layer 1 name whose crossings count ('ble'/'gpio'); None = lapdata decides (#116, migration 012)
     scoring_method: str             # 'PositionPoints' (Finishing Position) or 'FastestLap' (personal best)
     scoring_points: Optional[str]   # JSON string with points array used for PositionPoints
     start_time: Optional[time]
@@ -260,6 +261,7 @@ class RaceSessionUpdate(SQLModel):
     yellow_lap_penalty_laps: Optional[int] = None
     min_lap_time: Optional[float] = None
     start_grid: Optional[str] = None
+    timing_source: Optional[str] = None
     scoring_method: Optional[str] = None
     scoring_points: Optional[str] = None
     start_time: Optional[time] = None
@@ -292,6 +294,7 @@ class RaceSessionCreate(SQLModel):
     yellow_lap_penalty_laps: int = 0
     min_lap_time: float = 3.0
     start_grid: str = 'BehindLine'
+    timing_source: Optional[str] = None
     scoring_method: str
     scoring_points: Optional[str] = None
     start_time: Optional[time] = None

@@ -49,6 +49,8 @@ def published(monkeypatch):
     monkeypatch.setattr(tsl, '_last_seq', {})
     monkeypatch.setattr(tsl, '_last_car_seq', {})
     monkeypatch.setattr(tsl, '_seq_missing_warned', False)
+    monkeypatch.setattr(tsl, '_layer1_statuses', {})
+    monkeypatch.setattr(tsl, '_race_timing_source', None)
     monkeypatch.setattr(tsl.race, 'on_lap', lambda lane, crossing, crossed_at=None: False)
     return sent
 
@@ -661,6 +663,8 @@ def test_clean_shutdown_publishes_offline_before_disconnecting(publish_calls):
 @pytest.fixture
 def staged_race(monkeypatch, publish_calls):
     monkeypatch.setattr(tsl, 'race', tsl.RaceManager())
+    monkeypatch.setattr(tsl, '_layer1_statuses', {})
+    monkeypatch.setattr(tsl, '_race_timing_source', None)
     tsl.race.race_id = 5
     return publish_calls
 
@@ -734,9 +738,11 @@ def test_a_cleared_layer1_is_forgotten_not_offline(layer1s, staged_race):
 
 
 def test_one_layer1_going_offline_pauses_the_race(layer1s, staged_race):
+    """GPIO counts by default (#116), so losing it pauses, with BLE still up."""
+    tsl.handle_layer1_status('ble', BLE_TIMER)
+    tsl.handle_layer1_status('gpio', GPIO_TIMER)
     tsl.race.state = 'Running'
-    tsl.handle_layer1_status('ble', BLE_STATUS)
-    tsl.handle_layer1_status('gpio', {**GPIO_STATUS, 'online': False})
+    tsl.handle_layer1_status('gpio', {**GPIO_TIMER, 'online': False})
     assert tsl.race.state == 'Paused'
 
 
@@ -752,3 +758,135 @@ def test_lapdata_losing_the_broker_pauses_the_race(staged_race):
     tsl.race.state = 'Running'
     tsl.on_disconnect(None, None, None, None, None)
     assert tsl.race.state == 'Paused'
+
+
+# --- BLE and GPIO together: one timing source per race (#116) ---
+
+BLE_TIMER = {'layer1': 'ble', 'online': True, 'capabilities': ['lap_timing', 'power_control'],
+             'timing_resolution_ms': 10}
+GPIO_TIMER = {'layer1': 'gpio', 'online': True, 'capabilities': ['lap_timing'],
+              'timing_resolution_ms': 1}
+GPIO_CLOCK = 'gpio:cc22dd:1'
+
+
+@pytest.fixture
+def two_layer1s(published, monkeypatch):
+    """A Running race 7 with a driver on lane 1, BLE and GPIO both online, and a race
+    manager that records which crossings reach it."""
+    reached = []
+    monkeypatch.setattr(tsl.race, 'race_id', 7)
+    monkeypatch.setattr(tsl.race, 'state', 'Running')
+    monkeypatch.setattr(tsl.race, 'timing_source', None)
+    monkeypatch.setattr(tsl.race, 'drivers',
+                        {1: types.SimpleNamespace(driver_id=9, finished=False, lap_times=[])})
+    monkeypatch.setattr(tsl.race, 'on_lap',
+                        lambda lane, crossing, crossed_at=None: reached.append(crossing.clock))
+    monkeypatch.setattr(tsl, 'publish_race_state', lambda: None)
+    tsl._layer1_statuses.update(ble=BLE_TIMER, gpio=GPIO_TIMER)
+    return reached
+
+
+def _from(layer1, counter_ms, clock):
+    return {**_crossing(1, counter_ms, clock=clock), 'layer1': layer1}
+
+
+def _other_source(sent):
+    return [p for topic, p in sent if topic == 'driver_lap' and p['outcome'] == 'other_source']
+
+
+def test_with_no_session_choice_the_finer_timer_counts(two_layer1s, published):
+    """Greg, 2026-12-12: GPIO by default. Picked on timing_resolution_ms, not the name."""
+    tsl.handle_car_timestamp(_from('gpio', 5_000, GPIO_CLOCK), arrival=1005.0)
+    tsl.handle_car_timestamp(_from('ble', 5_010, CLOCK), arrival=1006.0)
+    assert two_layer1s == [GPIO_CLOCK]
+    [other] = _other_source(published)
+    assert other['clock'] == CLOCK and other['counter_ms'] == 5_010
+    assert other['lap_time'] is None and other['lap_number'] is None
+    assert other['race_id'] == 7 and other['driver_id'] == 9
+    assert len(_laps(published)) == 1   # the other source's crossing isn't a `lap` either
+
+
+def test_the_sessions_choice_wins(two_layer1s, published, monkeypatch):
+    monkeypatch.setattr(tsl.race, 'timing_source', 'ble')
+    tsl.handle_car_timestamp(_from('gpio', 5_000, GPIO_CLOCK), arrival=1005.0)
+    tsl.handle_car_timestamp(_from('ble', 5_010, CLOCK), arrival=1006.0)
+    assert two_layer1s == [CLOCK]
+    assert [p['clock'] for p in _other_source(published)] == [GPIO_CLOCK]
+
+
+def test_a_choice_that_isnt_running_falls_back(two_layer1s, monkeypatch):
+    monkeypatch.setattr(tsl.race, 'timing_source', 'something-else')
+    assert tsl.timing_source() == 'gpio'
+
+
+def test_the_source_is_fixed_once_the_race_is_under_way(two_layer1s, published):
+    """A Layer 1 joining mid-race must not move anyone's laps onto its clock."""
+    del tsl._layer1_statuses['gpio']
+    tsl.handle_car_timestamp(_from('ble', 5_000, CLOCK), arrival=1005.0)
+    tsl._layer1_statuses['gpio'] = GPIO_TIMER
+    tsl.handle_car_timestamp(_from('gpio', 10_000, GPIO_CLOCK), arrival=1010.0)
+    assert two_layer1s == [CLOCK]
+    assert tsl.timing_source() == 'ble'
+
+
+def test_a_new_race_chooses_again(two_layer1s, monkeypatch):
+    del tsl._layer1_statuses['gpio']
+    assert tsl.timing_source() == 'ble'
+    tsl._layer1_statuses['gpio'] = GPIO_TIMER
+    monkeypatch.setattr(tsl.race, 'race_id', 8)
+    assert tsl.timing_source() == 'gpio'
+
+
+def test_the_source_isnt_fixed_before_the_race(two_layer1s, monkeypatch):
+    monkeypatch.setattr(tsl.race, 'state', 'NotStarted')
+    del tsl._layer1_statuses['gpio']
+    assert tsl.timing_source() == 'ble'
+    tsl._layer1_statuses['gpio'] = GPIO_TIMER
+    assert tsl.timing_source() == 'gpio'
+
+
+def test_other_source_crossings_are_recorded_only_while_counting(two_layer1s, published, monkeypatch):
+    monkeypatch.setattr(tsl.race, 'state', 'Paused')
+    tsl.handle_car_timestamp(_from('ble', 5_010, CLOCK), arrival=1006.0)
+    assert _other_source(published) == []
+
+
+def test_one_layer1_counts_as_before(published, monkeypatch):
+    """No status at all (or just one Layer 1): every crossing goes to the race manager."""
+    reached = []
+    monkeypatch.setattr(tsl.race, 'on_lap',
+                        lambda lane, crossing, crossed_at=None: reached.append(crossing.clock))
+    tsl.handle_car_timestamp(_from('ble', 5_000, CLOCK), arrival=1005.0)
+    assert reached == [CLOCK]
+
+
+@pytest.fixture
+def racing_on_gpio(staged_race):
+    tsl.race.state = 'Running'
+    tsl._layer1_statuses.update(ble=BLE_TIMER, gpio=GPIO_TIMER)
+    assert tsl.timing_source() == 'gpio'
+    return staged_race
+
+
+def test_losing_the_timing_source_pauses(racing_on_gpio):
+    tsl.handle_layer1_status('gpio', {**GPIO_TIMER, 'online': False})
+    assert tsl.race.state == 'Paused'
+
+
+def test_losing_power_control_pauses_even_when_it_isnt_timing(racing_on_gpio):
+    """BLE holds power at 0 when it loses the broker, so the cars have stopped anyway."""
+    tsl.handle_layer1_status('ble', {'layer1': 'ble', 'online': False})   # a Will may omit them
+    assert tsl.race.state == 'Paused'
+
+
+def test_losing_a_timer_that_isnt_counting_carries_on(staged_race):
+    tsl.race.state = 'Running'
+    tsl.race.timing_source = 'ble'
+    tsl._layer1_statuses.update(ble=BLE_TIMER, gpio=GPIO_TIMER)
+    tsl.handle_layer1_status('gpio', {**GPIO_TIMER, 'online': False})
+    assert tsl.race.state == 'Running'
+
+
+def test_race_state_names_the_timing_source(racing_on_gpio):
+    tsl.publish_race_state()
+    assert racing_on_gpio[-1][1]['timing_source'] == 'gpio'
