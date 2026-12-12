@@ -138,6 +138,6 @@ def test_a_points_race_has_no_session_ranking():
     assert plan_session_positions({**msg('Finished'), 'drivers': [driver(1, 1, 30.1)]}) is None
 
 
-def test_a_virtual_safety_car_is_under_way():
+def test_a_safety_car_is_under_way():
     """It starts a race whose Running was missed, and finishes any other Running race."""
-    assert plan_reconcile(msg('VirtualSafetyCar'), 'NotStarted', [3]) == [('finish', 3), ('start', 5, GO)]
+    assert plan_reconcile(msg('SafetyCar'), 'NotStarted', [3]) == [('finish', 3), ('start', 5, GO)]

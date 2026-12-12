@@ -263,7 +263,7 @@ _ble_loop: asyncio.AbstractEventLoop | None = None
 # power stays 0, race_control power writes are ignored, and lapdata is asked to pause the
 # race, so what the race says matches what the track is doing and an operator resumes it.
 # The hold ends on a race_state that isn't racing (lapdata has paused, or there's no race).
-RACING_STATES = ('ArmedForStart', 'Running', 'Yellow', 'VirtualSafetyCar')
+RACING_STATES = ('ArmedForStart', 'Running', 'Yellow', 'SafetyCar')
 # lapdata republishes race_state every 2s, so three missed beats means it is hung, or the
 # broker or our link to it is gone.
 RACE_STATE_TIMEOUT_S = 6.0
@@ -583,7 +583,7 @@ def handle_race_control(data: dict):
     exactly then.
     """
     command = data.get('command')
-    if _power_hold is not None and command in ('prepare', 'arm', 'start', 'yellow', 'resume', 'end', 'pause'):
+    if _power_hold is not None and command in ('prepare', 'arm', 'start', 'yellow', 'safety_car', 'resume', 'end', 'pause'):
         # A connection is down, so a Resume from a page that hasn't noticed must not put
         # the cars back on track with nothing counting. They stay stopped until lapdata
         # reports the race stopped (see _power_hold).
@@ -594,7 +594,10 @@ def handle_race_control(data: dict):
         send_command(CARS_STOPPED)
     elif command in ('prepare', 'arm', 'start', 'yellow', 'resume', 'end'):
         send_command(TRACK_RACING)
-    elif command not in ('status', 'reload_lineup'):
+    # 'safety_car' writes nothing here: only lapdata knows the session's Safety Car power,
+    # and its race_state (power_pct) follows within milliseconds. A blanket write now
+    # would either stop the cars or send them to full power first.
+    elif command not in ('status', 'reload_lineup', 'safety_car'):
         logger.warning(f"Unknown race_control command: {command}")
 
 

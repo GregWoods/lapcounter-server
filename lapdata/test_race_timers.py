@@ -106,63 +106,79 @@ def test_countdown_is_published_by_lapdata_then_power_cuts(lapdata):
 
     assert [m['yellow_seconds_left'] for m in lapdata.published] == [5, 4, 3, 2, 1, None]
     assert lapdata.published[-1]['state'] == 'Paused'
-    assert lapdata.published[-1]['power_pct'] == lapdata.race.yellow_post_grace_power_pct
+    assert lapdata.published[-1]['power_pct'] == 0
 
 
-def test_grace_expiry_publishes_the_configured_post_grace_power(lapdata):
-    """The grace-expiry Paused edge must carry whatever yellow_post_grace_power_pct the
-    session is configured with, not always a hard 0%."""
-    lapdata.race.yellow_post_grace_power_pct = 30
-    control('yellow')
-    for timer in lapdata.timers:
-        timer.fire()
-
-    assert lapdata.published[-1]['state'] == 'Paused'
-    assert lapdata.published[-1]['power_pct'] == 30
-
-
-def test_dash_window_ends_in_a_virtual_safety_car_with_power_control(lapdata, monkeypatch):
-    """Cars left with some power, which the Layer 1 can enforce: the race carries on
-    slowly, and keeps counting (#73)."""
-    monkeypatch.setattr(tsl, '_layer1_capabilities', ['lap_timing', 'power_control'])
-    lapdata.race.yellow_post_grace_power_pct = 40
-    control('yellow')
-    lapdata.timers[-1].fire()
-    assert lapdata.published[-1]['state'] == 'VirtualSafetyCar'
-    assert lapdata.published[-1]['power_pct'] == 40
-
-
-@pytest.mark.parametrize('capabilities, post', [
-    (['lap_timing'], 100),                     # GPIO: nothing slows the cars
-    (['lap_timing', 'power_control'], 0),      # power cut: nothing moves
-])
-def test_dash_window_ends_in_a_pause_otherwise(lapdata, monkeypatch, capabilities, post):
+@pytest.mark.parametrize('capabilities', [['lap_timing'], ['lap_timing', 'power_control']])
+def test_the_dash_window_always_ends_in_a_stop(lapdata, monkeypatch, capabilities):
+    """Power control or not, laps stop counting when the Dash Window ends (#73)."""
     monkeypatch.setattr(tsl, '_layer1_capabilities', capabilities)
-    lapdata.race.yellow_post_grace_power_pct = post
     control('yellow')
     lapdata.timers[-1].fire()
     assert lapdata.published[-1]['state'] == 'Paused'
+    assert lapdata.published[-1]['power_pct'] == 0
 
 
-def test_a_lost_link_stops_a_virtual_safety_car(lapdata, monkeypatch):
-    monkeypatch.setattr(tsl, '_layer1_capabilities', ['lap_timing', 'power_control'])
-    lapdata.race.yellow_post_grace_power_pct = 40
-    control('yellow')
-    lapdata.timers[-1].fire()
-    control('pause', reason='test')
-    assert lapdata.race.state == 'Paused' and lapdata.race.power_pct == 0
-
-
-def test_zero_dash_window_goes_straight_to_the_post_dash_power(lapdata):
-    """A Dash Window of 0 (the Virtual Safety Car preset) needs no countdown: the
-    expiry fires at once with the post-dash power."""
+def test_zero_dash_window_stops_the_race_at_once(lapdata):
     lapdata.race.yellow_grace_seconds = 0
-    lapdata.race.yellow_post_grace_power_pct = 40
     control('yellow')
     assert [t.interval for t in lapdata.timers] == [0]
     lapdata.timers[0].fire()
     assert lapdata.published[-1]['state'] == 'Paused'
-    assert lapdata.published[-1]['power_pct'] == 40
+
+
+# --- Yellow Flag - Safety Car ---
+
+@pytest.fixture
+def power_control(monkeypatch):
+    monkeypatch.setattr(tsl, '_layer1_capabilities', ['lap_timing', 'power_control'])
+
+
+def test_safety_car_slows_every_car_at_once(lapdata, power_control):
+    lapdata.race.safety_car_power_pct = 35
+    control('safety_car')
+    assert lapdata.published[-1]['state'] == 'SafetyCar'
+    assert lapdata.published[-1]['power_pct'] == 35
+    assert lapdata.timers == []
+
+
+def test_safety_car_replaces_a_dash_window(lapdata, power_control):
+    control('yellow')
+    control('safety_car')
+    assert lapdata.race.state == 'SafetyCar'
+    assert all(t.cancelled for t in lapdata.timers)
+
+
+def test_no_safety_car_without_power_control(lapdata, monkeypatch):
+    """On GPIO the others would race on at full speed while the "off" driver reslots."""
+    monkeypatch.setattr(tsl, '_layer1_capabilities', ['lap_timing'])
+    control('safety_car')
+    assert lapdata.race.state == 'Running' and lapdata.published == []
+
+
+def test_no_safety_car_in_a_fastest_lap_race(lapdata, power_control):
+    lapdata.race.session_type = 'FastestLap'
+    control('safety_car')
+    assert lapdata.race.state == 'Running'
+
+
+@pytest.mark.parametrize('state', ['NotStarted', 'ArmedForStart', 'Paused', 'Finished'])
+def test_safety_car_only_for_a_race_that_is_racing(lapdata, power_control, state):
+    lapdata.race.state = state
+    control('safety_car')
+    assert lapdata.race.state == state
+
+
+def test_a_lost_link_stops_the_safety_car(lapdata, power_control):
+    control('safety_car')
+    control('pause', reason='test')
+    assert lapdata.race.state == 'Paused' and lapdata.race.power_pct == 0
+
+
+def test_resume_ends_the_safety_car(lapdata, power_control):
+    control('safety_car')
+    control('resume')
+    assert lapdata.race.state == 'Running' and lapdata.race.power_pct == 100
 
 
 def test_no_yellow_flag_in_a_fastest_lap_race(lapdata):

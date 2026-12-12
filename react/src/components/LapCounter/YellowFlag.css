@@ -27,7 +27,7 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* The smaller lines: "Dash Window ends in…" above the countdown, and the Virtual Safety
+/* The smaller lines: "Dash Window ends in…" above the countdown, and the Safety
    Car's title and "No overtaking" */
 .yellowbarline {
     display: flex;

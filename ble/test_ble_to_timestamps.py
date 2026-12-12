@@ -522,6 +522,13 @@ def test_race_control_pause_stops_the_cars(monkeypatch):
     assert sent == [ble.CARS_STOPPED]
 
 
+def test_race_control_safety_car_waits_for_race_state(monkeypatch):
+    """Only lapdata knows the session's Safety Car power; its race_state brings it."""
+    sent = sent_commands(monkeypatch)
+    ble.handle_race_control({'command': 'safety_car'})
+    assert sent == []
+
+
 def test_race_control_status_sends_nothing(monkeypatch):
     sent = sent_commands(monkeypatch)
     ble.handle_race_control({'command': 'status'})
@@ -532,7 +539,7 @@ def test_race_state_paused_stops_the_cars(monkeypatch):
     """The Yellow -> Paused grace-expiry transition is only ever announced via
     race_state (lapdata drives it with an internal timer, not a race_control
     message), so this is the only place that can react to it. lapdata resolves the
-    actual percent (0 here matches yellow_post_grace_power_pct's default)."""
+    actual percent (0: a stopped race)."""
     monkeypatch.setattr(ble, '_last_seen_power_pct', 100)
     sent = sent_commands(monkeypatch)
     ble.handle_race_state({'state': 'Paused', 'power_pct': 0})
@@ -541,7 +548,7 @@ def test_race_state_paused_stops_the_cars(monkeypatch):
 
 
 def test_race_state_paused_with_configured_power_sends_that_percent(monkeypatch):
-    """A yellow_post_grace_power_pct other than 0 (limp mode) is just another percent —
+    """A Safety Car power other than 0 is just another percent —
     handle_race_state() no longer branches on the state name at all."""
     monkeypatch.setattr(ble, '_last_seen_power_pct', 100)
     sent = sent_commands(monkeypatch)
@@ -572,7 +579,7 @@ def test_race_state_yellow_keeps_full_power(monkeypatch):
     assert sent == []  # already at 100%, no edge
 
 
-def test_race_state_yellow_grace_power_below_full_sends_it(monkeypatch):
+def test_race_state_power_below_full_sends_it(monkeypatch):
     monkeypatch.setattr(ble, '_last_seen_power_pct', 100)
     sent = sent_commands(monkeypatch)
     ble.handle_race_state({'state': 'Yellow', 'power_pct': 60})

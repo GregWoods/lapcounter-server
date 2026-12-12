@@ -2,7 +2,7 @@ import './RaceControl.css';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useGuestBase } from '../utils/meetingPaths';
-import { House, Flag, Pause, Play } from 'lucide-react';
+import { House, Flag, Pause, Play, CarFront } from 'lucide-react';
 import MqttSubscriber from '../MqttSubscriber';
 import useLapdataAlive from '../hooks/useLapdataAlive.js';
 import ChequeredFlagIcon from '../ChequeredFlagIcon';
@@ -14,9 +14,9 @@ const STATE_LABELS = {
     NotStarted: 'Staged',
     ArmedForStart: 'Starting…',
     Running: 'Running',
-    Yellow: 'Yellow Flag',
+    Yellow: 'Yellow Flag - Dash Window',
     Paused: 'Paused',
-    VirtualSafetyCar: 'Virtual Safety Car',
+    SafetyCar: 'Yellow Flag - Safety Car',
     Finished: 'Finished',
     Orphaned: 'Not tracked',
     Connecting: 'Connecting…',
@@ -177,7 +177,7 @@ export default function RaceControl() {
     // a DB record to clean up, not a reason to lose the yellow flag mid-race — and
     // nothing may stage the next race over it. Nor is there anything to offer: the API
     // finishes a stuck race by itself once it sees a different one under way (#79).
-    const lapdataRaceUnderWay = ['ArmedForStart', 'Running', 'Yellow', 'VirtualSafetyCar', 'Paused'].includes(raceState?.state);
+    const lapdataRaceUnderWay = ['ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused'].includes(raceState?.state);
 
     // Live values win; fall back to the API snapshot before the first MQTT message. An
     // orphaned race takes over when lapdata is idle: offering Start Race or Next Race while
@@ -209,6 +209,17 @@ export default function RaceControl() {
     // that is racing can be flagged, not one still under the start lights.
     const sessionType = liveRaceState?.session_type ?? info.sessionType;
     const canYellowFlag = state === 'Running' && sessionType !== 'FastestLap';
+    // Yellow Flag - Safety Car slows every car instead of stopping them, so it needs a
+    // Layer 1 that can limit power: on GPIO the others would race on at full speed while
+    // the "off" driver reslots. Also offered during a Dash Window, to switch to it.
+    const hasPowerControl = (layer1Status?.capabilities ?? []).includes('power_control');
+    const canSafetyCar = ['Running', 'Yellow'].includes(state) && sessionType !== 'FastestLap'
+        && hasPowerControl;
+    const safetyCarButton = canSafetyCar && (
+        <button className="rc-btn rc-btn--yellow" onClick={() => publish('safety_car')}>
+            <CarFront size={32} /> Yellow Flag - Safety Car
+        </button>
+    );
     const stateLabel = STATE_LABELS[state];
 
     const apiPost = async (path) => {
@@ -346,9 +357,10 @@ export default function RaceControl() {
                     <>
                         {canYellowFlag && (
                             <button className="rc-btn rc-btn--yellow" onClick={yellowFlag}>
-                                <Pause size={32} /> Yellow Flag
+                                <Pause size={32} /> Yellow Flag - Dash Window
                             </button>
                         )}
+                        {safetyCarButton}
                         <button className="rc-btn rc-btn--end" onClick={endRace}>
                             <ChequeredFlagIcon /> End Race
                         </button>
@@ -363,13 +375,14 @@ export default function RaceControl() {
                         <button className="rc-btn rc-btn--start" onClick={resumeRace}>
                             <Play size={32} /> Resume Now
                         </button>
+                        {safetyCarButton}
                         <button className="rc-btn rc-btn--end" onClick={endRace}>
                             <ChequeredFlagIcon /> End Race
                         </button>
                     </>
                 )}
 
-                {(state === 'Paused' || state === 'VirtualSafetyCar') && (
+                {(state === 'Paused' || state === 'SafetyCar') && (
                     <>
                         <button className="rc-btn rc-btn--start" onClick={resumeRace}>
                             <Play size={32} /> Resume Race
@@ -405,7 +418,7 @@ export default function RaceControl() {
 
                 {/* Idle (Finished / not connected): advance the race queue, start the
                     next session, or report completion. */}
-                {!live && !['Yellow', 'VirtualSafetyCar', 'Paused', 'NotStarted', 'Orphaned', 'Connecting'].includes(state) && (
+                {!live && !['Yellow', 'SafetyCar', 'Paused', 'NotStarted', 'Orphaned', 'Connecting'].includes(state) && (
                     info.pendingRaceId ? (
                         <button className="rc-btn rc-btn--next" onClick={nextRace}>
                             <Flag size={32} /> Next Race

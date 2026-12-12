@@ -38,30 +38,29 @@ const NoOvertakingIcon = () => (
 );
 
 
-// One full-width, vertically centred yellow bar for the whole yellow flag. During the Dash
-// Window (secondsLeft set) it counts down in tenths. Once the window ends (secondsLeft null)
-// it says either RACE PAUSED, with the whole screen flashing yellow behind it, or, when the
-// cars carry on at reduced power and laps still count, VIRTUAL SAFETY CAR. Clearing the flag is done from
-// RaceControl.
-const YellowFlagRacePaused = ({showMe, secondsLeft, virtualSafetyCar}) => {
+// One full-width, vertically centred yellow bar for the whole yellow flag (#73). Yellow
+// Flag - Dash Window counts down in tenths (secondsLeft set), then says RACE PAUSED with the
+// whole screen flashing yellow behind it. Yellow Flag - Safety Car says SAFETY CAR - No
+// overtaking, with no flashing: the race is slowed, not stopped, and laps still count.
+// Clearing the flag is done from RaceControl.
+const YellowFlagRacePaused = ({showMe, secondsLeft, safetyCar}) => {
     const tenthsLeft = useTenthsLeft(secondsLeft);
     if (!showMe) return null;
 
     const dashWindow = tenthsLeft != null;
     return (
         <div id="yellowbarwrap">
-            {/* The flashing wash says the race has stopped; under a Virtual Safety Car it hasn't. */}
-            {!dashWindow && !virtualSafetyCar && <div id="yellowflash" />}
+            {!dashWindow && !safetyCar && <div id="yellowflash" />}
             <div id="yellowbar">
                 {dashWindow ? (
                     <>
                         <div className="yellowbarline">Yellow Flag - Dash Window ends in…</div>
                         <div>{tenthsLeft.toFixed(1)}</div>
                     </>
-                ) : virtualSafetyCar ? (
+                ) : safetyCar ? (
                     <>
                         <div className="yellowbarline">Yellow Flag</div>
-                        <div id="yellowbarvsc">VIRTUAL SAFETY CAR</div>
+                        <div id="yellowbarvsc">SAFETY CAR</div>
                         <div className="yellowbarline"><NoOvertakingIcon /> No overtaking</div>
                     </>
                 ) : 'RACE PAUSED'}
