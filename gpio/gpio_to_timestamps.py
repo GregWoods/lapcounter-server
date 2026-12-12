@@ -8,6 +8,7 @@
 
 import json
 import logging
+import threading
 import time
 import os
 import paho.mqtt.client as mqtt     #uses >= 2.0.0
@@ -76,17 +77,32 @@ def send_lap_time(car_number, crossing_counter_ms):
     # for lapdata's persistent session. lapdata drops a redelivery.
     client.publish(MQTT_TIMESTAMP_TOPIC, payload=lapjson, qos=1)
 
-def handshake_end(_):
-    GPIO.output(lane["HSHAKE"], False)
-    flag1 = GPIO.input(lane["SELECTED"])
-    while flag1 != 1:
-        flag1 = GPIO.input(lane["SELECTED"])
-    GPIO.output(lane["HSHAKE"], True)
+# The sensor board holds SELECTED low from a crossing until we acknowledge it (HSHAKE low,
+# then high once SELECTED is released), and can't report another car until then. So
+# polling can't miss a crossing, only stamp it up to POLL_INTERVAL_S late. Polling
+# replaced a falling-edge callback (GPIO.add_event_detect), which on the race Pi
+# (rpi-lgpio over lgpio) missed edges: a missed edge left the board waiting for an
+# acknowledgement and the script waiting for an edge, and the lane counted nothing more
+# (2026-12-12, testing #116).
+POLL_INTERVAL_S = 0.001
+# How long the board gets to release SELECTED after we acknowledge. It is immediate on
+# real hardware; this only stops an unplugged board (a floating pin) hanging the loop.
+HANDSHAKE_TIMEOUT_S = 0.5
 
-def car_detected(_):
-    # Stamped here, first thing: this is when the car actually crossed. Reading the
-    # car-code pins and the MQTT publish below both take time, and none of it may end
-    # up in a lap.
+def handshake_end():
+    """Acknowledge a crossing. Returns whether the board released SELECTED."""
+    GPIO.output(lane["HSHAKE"], False)
+    deadline = time.monotonic() + HANDSHAKE_TIMEOUT_S
+    released = GPIO.input(lane["SELECTED"]) == 1
+    while not released and time.monotonic() < deadline:
+        released = GPIO.input(lane["SELECTED"]) == 1
+    GPIO.output(lane["HSHAKE"], True)
+    return released
+
+def car_detected():
+    # Stamped here, first thing: this is when the car actually crossed (to within one
+    # poll). Reading the car-code pins and the MQTT publish below both take time, and
+    # none of it may end up in a lap.
     crossing_counter_ms = counter_ms()
     # send car id 1-6
     car_number = 1
@@ -94,11 +110,32 @@ def car_detected(_):
     if GPIO.input(lane["CARCODE2"]): car_number += 2
     if GPIO.input(lane["CARCODE3"]): car_number += 4
     send_lap_time(car_number, crossing_counter_ms)
-    handshake_end(lane)
+    return handshake_end()
 
-# utilises a new thread to handle the GPIO event detection
+def watch_selected():
+    """Poll SELECTED and report each crossing once. `armed` means SELECTED has been high
+    since the last one, so a board that doesn't release it is reported once, not on
+    every poll."""
+    armed = True
+    while True:
+        if GPIO.input(lane["SELECTED"]) == 0:
+            if armed and not car_detected():
+                armed = False
+                logger.error("SELECTED stayed low after acknowledging a crossing: is the "
+                             "sensor board plugged in? Ignoring this lane until it goes high.")
+        elif not armed:
+            armed = True
+            logger.info("SELECTED released: lane reporting crossings again")
+        time.sleep(POLL_INTERVAL_S)
+
 logger.info(f"lane selected GPIO: {lane['SELECTED']}")
-GPIO.add_event_detect(lane["SELECTED"], GPIO.FALLING, callback=car_detected)
+# Already latched at startup: a crossing made while we weren't running. It can't be timed
+# (we don't know when it happened), so acknowledge it without publishing, or the board
+# would hold the lane forever.
+if GPIO.input(lane["SELECTED"]) == 0:
+    logger.warning("SELECTED was already low at startup: acknowledging a crossing made "
+                   "while this container was down (not published, its time is unknown)")
+    handshake_end()
 
 def layer1_status(online=True):
     # See CLAUDE.md "Layer 1 capability advertising" — nothing downstream may branch on
@@ -132,6 +169,9 @@ client.will_set(STATUS_TOPIC, layer1_status(online=False), retain=True)
 client.connect(mqtt_hostname, keepalive=MQTT_KEEPALIVE_S)
 # create a new thread to handle the network loop. Also handles reconnecting
 client.loop_start()
+# Only now: a crossing publishes through `client`. (Published at QoS 1, so one made before
+# the broker link is up is held by paho, not lost.)
+threading.Thread(target=watch_selected, name="watch_selected", daemon=True).start()
 
 # Keep the program running, and while we're here publish the clock heartbeat: a bare
 # reading of the counter for lapdata to pair with its own arrival time. Lap 1 is timed
