@@ -141,3 +141,27 @@ def test_a_points_race_has_no_session_ranking():
 def test_a_safety_car_is_under_way():
     """It starts a race whose Running was missed, and finishes any other Running race."""
     assert plan_reconcile(msg('SafetyCar'), 'NotStarted', [3]) == [('finish', 3), ('start', 5, GO)]
+
+
+# --- Restart Race (#124) ---
+
+@pytest.mark.parametrize('db_state', ['NotStarted', 'Running'])
+def test_an_abandoned_race_is_abandoned(db_state):
+    """NotStarted too: a race whose Running beat the API missed can still be restarted."""
+    assert plan_reconcile(msg('Abandoned'), db_state, [5]) == [('abandon', 5)]
+
+
+@pytest.mark.parametrize('db_state', ['Finished', 'Abandoned'])
+def test_a_finished_or_abandoned_race_is_never_abandoned(db_state):
+    """The heartbeat repeats Abandoned until lapdata stages the replacement."""
+    assert plan_reconcile(msg('Abandoned'), db_state, []) == []
+
+
+def test_abandoning_a_race_finishes_nothing_else():
+    """It isn't a race under way, so it says nothing about race 6."""
+    assert plan_reconcile(msg('Abandoned'), 'Running', [5, 6]) == [('abandon', 5)]
+
+
+@pytest.mark.parametrize('state', ['Running', 'Paused', 'Finished'])
+def test_an_abandoned_race_is_never_reopened_or_finished(state):
+    assert plan_reconcile(msg(state), 'Abandoned', []) == []

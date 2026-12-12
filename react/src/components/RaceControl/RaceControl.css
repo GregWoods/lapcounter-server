@@ -319,3 +319,28 @@
     margin-top: 1.5em;
     line-height: 1.5;
 }
+
+/* ── Restart Race confirmation (#124) ───────────────────────────── */
+
+.rc-confirm {
+    margin: auto;
+    max-width: 32em;
+    text-align: center;
+    line-height: 1.5;
+}
+
+.rc-confirm h2 {
+    font-size: 1.5em;
+    margin: 0 0 0.6em;
+}
+
+.rc-confirm p {
+    color: #aab2bd;
+    margin: 0 0 1.4em;
+}
+
+.rc-confirm-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8em;
+}

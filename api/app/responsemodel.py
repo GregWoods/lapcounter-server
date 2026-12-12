@@ -119,6 +119,9 @@ class SessionDriverFastestLap(SQLModel):
 class NextRaceSetup(SQLModel):
     race_id: int = 0
     race_number: int = 1
+    # Set on a restarted race's replacement (#124): lapdata, holding that race Abandoned,
+    # stages the queue head only once it names it here.
+    replaces_race_id: Optional[int] = None
     session_number: Optional[int] = None  # 1-based ordinal of the session within its meeting
     count_first_crossing: bool = False
     lane_assignments: list[DriverWithLane] = []

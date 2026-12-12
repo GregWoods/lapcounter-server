@@ -529,6 +529,13 @@ def test_race_control_safety_car_waits_for_race_state(monkeypatch):
     assert sent == []
 
 
+def test_race_control_restart_stops_the_cars(monkeypatch):
+    """Restart Race (#124) is often a pile-up: stop at once, not when race_state follows."""
+    sent = sent_commands(monkeypatch)
+    ble.handle_race_control({'command': 'restart', 'race_id': 5})
+    assert sent == [ble.CARS_STOPPED]
+
+
 def test_race_control_status_sends_nothing(monkeypatch):
     sent = sent_commands(monkeypatch)
     ble.handle_race_control({'command': 'status'})

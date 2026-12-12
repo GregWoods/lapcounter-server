@@ -100,6 +100,7 @@ const LapCounter = () => {
     const [startLights, setStartLights] = useState(0); // lit count, driven by lapdata's race_state
     const [yellowSecondsLeft, setYellowSecondsLeft] = useState(null); // Dash Window countdown, driven by lapdata
     const [safetyCar, setSafetyCar] = useState(false); // Yellow Flag - Safety Car: cars at reduced power, laps counting
+    const [abandoned, setAbandoned] = useState(false); // Restart Race (#124): waiting for the replacement
     // Optimistic until the first race_state says otherwise — lapdata itself depends on
     // the API (pending-race queue, race lifecycle persistence), so this isn't a
     // React-only nicety; see ApiUnreachableModal.
@@ -149,6 +150,7 @@ const LapCounter = () => {
         // Yellow flag's Dash Window countdown, also ticked by lapdata; null outside Yellow.
         setYellowSecondsLeft(raceState.yellow_seconds_left ?? null);
         setSafetyCar(state === 'SafetyCar');
+        setAbandoned(state === 'Abandoned');
 
         // System-wide, not race-specific — process it whatever race_id this message is
         // for. `??` (not `||`): false is a real, meaningful value here.
@@ -187,6 +189,8 @@ const LapCounter = () => {
                 setRace(r => ({ ...r, hasStarted: true, paused: false, underStartersOrders: false }));
             } else if (state === 'Yellow' || state === 'SafetyCar' || state === 'Paused') {
                 setRace(r => ({ ...r, paused: true }));
+            } else if (state === 'Abandoned') {
+                setRace(r => ({ ...r, paused: false }));
             } else if (state === 'Finished') {
                 setRace(r => ({ ...r, hasStarted: false, paused: false }));
             }
@@ -239,6 +243,8 @@ const LapCounter = () => {
             setRace(r => ({ ...r, hasStarted: true, paused: false, underStartersOrders: false }));
         } else if (state === 'Yellow' || state === 'SafetyCar' || state === 'Paused') {
             setRace(r => ({ ...r, paused: true }));
+        } else if (state === 'Abandoned') {
+            setRace(r => ({ ...r, paused: false }));
         } else if (state === 'Finished') {
             setRace(r => ({ ...r, hasStarted: false, paused: false }));
         }
@@ -256,6 +262,8 @@ const LapCounter = () => {
     const fault = !apiReachable ? {}
         : !lapdataAlive ? { message: 'The lap counter has stopped responding — waiting for it to come back…' }
         : !trackOnline ? { heading: 'Track offline', message: 'Lost contact with the track — laps are not being counted. Stop racing.' }
+        // Not a fault, but the same full-screen rule: the race was thrown away (#124).
+        : abandoned ? { heading: 'Race restart', message: 'This race has been stopped. Stop racing — it will be run again from the start.' }
         : null;
 
     const shownDriverCount = race.underStartersOrders

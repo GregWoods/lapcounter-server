@@ -658,6 +658,11 @@ def handle_race_control(data: dict, arrival: float):
         if race.state in ('ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused'):
             logger.warning(f"prepare ignored: race {race.race_id} is {race.state} (end it first)")
             return
+        # A restarted race is replaced by a race the API queues for it (#124); until then
+        # the queue head is the race after it, which must not be staged in its place.
+        if race.state == 'Abandoned':
+            logger.info(f"prepare ignored: race {race.race_id} is being restarted")
+            return
         fresh = fetch_pending_race()
         if fresh:
             pending_race_cache = fresh
@@ -743,14 +748,27 @@ def handle_race_control(data: dict, arrival: float):
             publish_race_state()
 
     elif command == 'resume':
+        # Only a flagged or stopped race resumes. Anything else (a staged race, or one
+        # being restarted) would be set Running with no lights-out.
+        if race.state not in ('Yellow', 'SafetyCar', 'Paused'):
+            logger.info(f"resume ignored: race is {race.state}")
+            return
         _cancel_yellow_timers()
         race.resume()
         publish_race_state()
+
+    elif command == 'restart':
+        _restart_race(data.get('race_id'))
 
     elif command == 'end':
         race_id = data.get('race_id')
         if race_id is not None and race_id != race.race_id:
             _end_other_race(race_id)
+            return
+        if race.state == 'Abandoned':
+            # Ending it would finish a race the API has already abandoned (it ignores that),
+            # and its replacement would never be staged.
+            logger.info(f"end ignored: race {race.race_id} is being restarted")
             return
         _cancel_start_timers()
         _cancel_yellow_timers()
@@ -760,6 +778,61 @@ def handle_race_control(data: dict, arrival: float):
 
     else:
         logger.warning(f"Unknown race_control command: {command}")
+
+
+def _restart_race(race_id: int | None):
+    """Restart Race (#124), from RaceControl. Caller holds _race_lock.
+
+    During the start lights nothing has been timed, so the start is simply aborted: the
+    same race is staged again for the operator to re-arm. Once lights-out has happened
+    the race is abandoned: published Abandoned, the API marks it so and queues a
+    replacement with the same lineup, and the heartbeat stages that replacement as soon
+    as /races/pending/ names it (_stage_replacement()). Nothing else can be restarted.
+    `race_id`, when sent, must be this race, so a stale page can't restart the next one."""
+    if race_id is not None and race_id != race.race_id:
+        logger.warning(f"restart for race {race_id} ignored: this race is {race.race_id}")
+        return
+    if race.state == 'ArmedForStart':
+        _cancel_start_timers()
+        race.abort_start()
+    elif race.state in ('Running', 'Yellow', 'SafetyCar', 'Paused'):
+        _cancel_start_timers()
+        _cancel_yellow_timers()
+        _cancel_end_timer()
+        race.abandon()
+    else:
+        logger.info(f"restart ignored: race {race.race_id} is {race.state}")
+        return
+    logger.warning(f"Race {race.race_id} restarted by the operator")
+    publish_race_state()
+
+
+_replacement_fetch_running = threading.Lock()
+
+
+def _stage_replacement():
+    """While a race is Abandoned, stage its replacement once the API has queued it: the
+    queue head whose replaces_race_id is this race. Run from the heartbeat, so a missed
+    Abandoned message only delays it a beat, and never holding _race_lock across the
+    HTTP read. Until then lapdata keeps publishing Abandoned, which is what makes the
+    API (re)try."""
+    global pending_race_cache
+    if not _replacement_fetch_running.acquire(blocking=False):
+        return
+    try:
+        fresh = fetch_pending_race()
+        with _race_lock:
+            if race.state != 'Abandoned' or not fresh:
+                return
+            if fresh.get('replaces_race_id') != race.race_id:
+                return
+            abandoned = race.race_id
+            pending_race_cache = fresh
+            _load_pending(fresh)
+            publish_race_state()
+            logger.info(f"Staged race {fresh.get('race_id')} to replace abandoned race {abandoned}")
+    finally:
+        _replacement_fetch_running.release()
 
 
 def _end_other_race(race_id: int):
@@ -1067,6 +1140,9 @@ def _beat():
     if _startup_done:
         with _race_lock:
             publish_race_state()
+            abandoned = race.state == 'Abandoned'
+        if abandoned:
+            threading.Thread(target=_stage_replacement, daemon=True).start()
     # This used to happen on a `status` request, which is what cleared a stale
     # "Connection lost" when a browser refreshed. A beat does it now, so the display
     # clears itself within a beat of the API coming back.

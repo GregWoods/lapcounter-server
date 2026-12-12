@@ -363,6 +363,19 @@ class RaceManager:
         self.power_pct = 100
         logger.info(f"Race {self.race_id} start aborted — staged again")
 
+    def abandon(self):
+        """Restart Race (#124): this race is thrown away and run again with the same
+        lineup. Terminal, like Finished, but it has no result: the API marks it Abandoned
+        and queues a replacement, which lapdata stages once it exists. The cars stop
+        (power 0) until then, and crossings count for nothing, as in any state that isn't
+        COUNTING_STATES. The lineup stays on screen meanwhile."""
+        self.state = 'Abandoned'
+        self.start_lights = 0
+        self.yellow_seconds_left = None
+        self.power_pct = 0
+        self._paused_from_yellow_expiry = False
+        logger.info(f"Race {self.race_id} abandoned — waiting for its replacement")
+
     def start(self, go_local: Optional[float] = None):
         """Lights out. `go_local` is that instant on lapdata's time.monotonic() clock,
         taken by the caller *before* it waited for any lock — it is the base every lap 1
