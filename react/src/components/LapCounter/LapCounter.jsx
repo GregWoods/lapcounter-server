@@ -8,6 +8,7 @@ import StartLights from './StartLights.jsx';
 import SoundBlockedModal from './SoundBlockedModal.jsx';
 import ApiUnreachableModal from './ApiUnreachableModal.jsx';
 import YellowFlagRacePaused from './YellowFlagRacePaused.jsx';
+import { isVirtualSafetyCar } from '../utils/yellowFlag.js';
 import useLapdataAlive from '../hooks/useLapdataAlive.js';
 import { useState, useRef, useEffect } from 'react';
 import { useLoaderData } from 'react-router-dom';
@@ -98,7 +99,8 @@ const LapCounter = () => {
     const [startLightsShown, setStartLightsShown] = useState(false);
     const [lightsOut, setLightsOut] = useState(false);
     const [startLights, setStartLights] = useState(0); // lit count, driven by lapdata's race_state
-    const [yellowSecondsLeft, setYellowSecondsLeft] = useState(null); // grace countdown, driven by lapdata
+    const [yellowSecondsLeft, setYellowSecondsLeft] = useState(null); // Dash Window countdown, driven by lapdata
+    const [virtualSafetyCar, setVirtualSafetyCar] = useState(false); // after the Dash Window, cars at reduced power
     // Optimistic until the first race_state says otherwise — lapdata itself depends on
     // the API (pending-race queue, race lifecycle persistence), so this isn't a
     // React-only nicety; see ApiUnreachableModal.
@@ -145,8 +147,9 @@ const LapCounter = () => {
             setStartLights(raceState.start_lights);
         }
 
-        // Yellow-flag power-cut countdown, also ticked by lapdata; null outside Yellow.
+        // Yellow flag's Dash Window countdown, also ticked by lapdata; null outside Yellow.
         setYellowSecondsLeft(raceState.yellow_seconds_left ?? null);
+        setVirtualSafetyCar(isVirtualSafetyCar(raceState));
 
         // System-wide, not race-specific — process it whatever race_id this message is
         // for. `??` (not `||`): false is a real, meaningful value here.
@@ -281,6 +284,7 @@ const LapCounter = () => {
                 <YellowFlagRacePaused
                     showMe={race.paused}
                     secondsLeft={yellowSecondsLeft}
+                    virtualSafetyCar={virtualSafetyCar}
                 />
                 <ApiUnreachableModal showMe={fault != null} {...fault} />
                 <SoundBlockedModal armed={startLightsShown} />

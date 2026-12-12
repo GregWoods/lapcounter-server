@@ -15,6 +15,30 @@ const DEFAULT_YELLOW_GRACE_SECONDS = 5;
 const DEFAULT_YELLOW_LAP_PENALTY_LAPS = 1;
 const DEFAULT_POINTS = '10, 8, 6, 4, 3, 2';
 
+// Yellow-flag presets (#73), offered only with power control. They only fill in the three
+// numbers below them; "Custom" is any other combination.
+//   Quick Dash: everyone races on at full power for a few seconds (overtaking allowed),
+//     then the cars stop until the operator resumes.
+//   Virtual Safety Car: no Dash Window; every car carries on at reduced power, with no
+//     overtaking, until the operator resumes.
+// ⚠️ "No overtaking" is a rule for the drivers, not something the system can enforce.
+const YELLOW_PRESETS = {
+    QuickDash: { label: 'Quick Dash', yellow_grace_seconds: 5, yellow_grace_power_pct: 100, yellow_post_grace_power_pct: 0 },
+    VirtualSafetyCar: { label: 'Virtual Safety Car', yellow_grace_seconds: 0, yellow_grace_power_pct: 100, yellow_post_grace_power_pct: 40 },
+};
+
+function matchingPreset(form) {
+    return Object.keys(YELLOW_PRESETS).find(key => {
+        const p = YELLOW_PRESETS[key];
+        return form.yellow_grace_seconds === p.yellow_grace_seconds
+            && form.yellow_grace_power_pct === p.yellow_grace_power_pct
+            && form.yellow_post_grace_power_pct === p.yellow_post_grace_power_pct;
+    }) ?? 'Custom';
+}
+
+// An empty box is null (not yet filled in), a typed 0 stays 0.
+const intOrNull = (value) => (value === '' ? null : parseInt(value, 10));
+
 function parsePoints(str) {
     if (!str) return '';
     try {
@@ -71,6 +95,17 @@ export default function SessionForm({ initial, meetingId, onSave, onCancel, hasP
         set('max_sit_outs', checked ? (initial?.max_sit_outs ?? DEFAULT_MAX_SIT_OUTS) : null);
     };
 
+    const applyPreset = (key) => {
+        const p = YELLOW_PRESETS[key];
+        if (!p) return; // Custom: keep the numbers as they are
+        setForm(f => ({
+            ...f,
+            yellow_grace_seconds: p.yellow_grace_seconds,
+            yellow_grace_power_pct: p.yellow_grace_power_pct,
+            yellow_post_grace_power_pct: p.yellow_post_grace_power_pct,
+        }));
+    };
+
     const handleSessionTypeChange = (newType) => {
         setForm(f => ({
             ...f,
@@ -91,7 +126,9 @@ export default function SessionForm({ initial, meetingId, onSave, onCancel, hasP
             end_condition_info: form.end_condition_info || null,
             races_per_driver: form.races_per_driver || null,
             max_sit_outs: form.max_sit_outs || null,
-            yellow_grace_seconds: form.yellow_grace_seconds || DEFAULT_YELLOW_GRACE_SECONDS,
+            // 0 is a real Dash Window (the Virtual Safety Car preset), so only an empty box
+            // falls back to the default.
+            yellow_grace_seconds: form.yellow_grace_seconds ?? DEFAULT_YELLOW_GRACE_SECONDS,
             // Locked server-side-safe regardless of what's in React state — the power
             // fields are hidden rather than cleared when there's no power control, so
             // stale form state could still carry a value, and the running Layer 1 could
@@ -208,25 +245,41 @@ export default function SessionForm({ initial, meetingId, onSave, onCancel, hasP
                 </div>
                 <p className="admin-form-hint">Crossings closer together than this are ignored as false triggers. Set below your fastest genuine lap.</p>
             </div>
+            {/* No yellow flag in a Fastest Lap race (#73), so nothing to set. */}
+            {!isFastestLap && (
             <div className="admin-form-section">
                 <h4 className="admin-form-section-title">Yellow Flag</h4>
-                <div className="admin-form-row">
-                    <label>Grace period</label>
-                    <div className="admin-form-inline-value">
-                        <input
-                            className="admin-input-narrow"
-                            type="number"
-                            value={form.yellow_grace_seconds || ''}
-                            onChange={e => set('yellow_grace_seconds', parseInt(e.target.value) || null)}
-                            min="1"
-                        />
-                        <span className="admin-form-unit">s</span>
+                {showPowerFields && (
+                    <div className="admin-form-row">
+                        <label>Preset</label>
+                        <select value={matchingPreset(form)} onChange={e => applyPreset(e.target.value)}>
+                            {Object.entries(YELLOW_PRESETS).map(([key, p]) => (
+                                <option key={key} value={key}>{p.label}</option>
+                            ))}
+                            <option value="Custom">Custom</option>
+                        </select>
                     </div>
+                )}
+                <div className="admin-form-field-group">
+                    <div className="admin-form-row">
+                        <label>Dash Window</label>
+                        <div className="admin-form-inline-value">
+                            <input
+                                className="admin-input-narrow"
+                                type="number"
+                                value={form.yellow_grace_seconds ?? ''}
+                                onChange={e => set('yellow_grace_seconds', intOrNull(e.target.value))}
+                                min="0"
+                            />
+                            <span className="admin-form-unit">s</span>
+                        </div>
+                    </div>
+                    <p className="admin-form-hint">Laps keep counting for this long after a yellow flag. 0 = none.</p>
                 </div>
                 {showPowerFields && (
                     <>
                         <div className="admin-form-row">
-                            <label>Max power during grace</label>
+                            <label>Max power during Dash Window</label>
                             <div className="admin-form-inline-value">
                                 <input
                                     className="admin-input-narrow"
@@ -240,7 +293,7 @@ export default function SessionForm({ initial, meetingId, onSave, onCancel, hasP
                             </div>
                         </div>
                         <div className="admin-form-row">
-                            <label>Max power after grace</label>
+                            <label>Max power after Dash Window</label>
                             <div className="admin-form-inline-value">
                                 <input
                                     className="admin-input-narrow"
@@ -251,6 +304,9 @@ export default function SessionForm({ initial, meetingId, onSave, onCancel, hasP
                                     max="100"
                                 />
                                 <span className="admin-form-unit">%</span>
+                                {form.yellow_post_grace_power_pct > 0 && (
+                                    <span className="admin-form-unit">Virtual Safety Car</span>
+                                )}
                             </div>
                         </div>
                     </>
@@ -270,10 +326,11 @@ export default function SessionForm({ initial, meetingId, onSave, onCancel, hasP
                                 <span className="admin-form-unit">laps</span>
                             </div>
                         </div>
-                        <p className="admin-form-hint">Added to a driver&apos;s lap count for crossing the line after the grace period expires.</p>
+                        <p className="admin-form-hint">Added to a driver&apos;s lap count for crossing the line after the Dash Window ends.</p>
                     </div>
                 )}
             </div>
+            )}
             </fieldset>
             {error && <p className="admin-error">{error}</p>}
             <div className="admin-form-actions">

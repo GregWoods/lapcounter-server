@@ -7,6 +7,7 @@ import MqttSubscriber from '../MqttSubscriber';
 import useLapdataAlive from '../hooks/useLapdataAlive.js';
 import ChequeredFlagIcon from '../ChequeredFlagIcon';
 import EditCarsModal from './EditCarsModal';
+import { isVirtualSafetyCar } from '../utils/yellowFlag.js';
 import { API_URL, MQTT_URL } from '../../endpoints.js';
 
 
@@ -200,9 +201,15 @@ export default function RaceControl() {
 
     const live = state === 'Running' || state === 'ArmedForStart';
 
-    // Seconds until a yellow flag's grace period cuts power. lapdata ticks this down and
+    // Seconds until a yellow flag's Dash Window ends. lapdata ticks this down and
     // publishes it (like the start lights), so no viewer depends on its own clock.
     const yellowSecondsLeft = raceState?.yellow_seconds_left ?? null;
+    // No yellow flag in a Fastest Lap race (#73): a marshal reslots a deslotted car
+    // without stopping drivers on hot laps. lapdata refuses it there too. Only a race
+    // that is racing can be flagged, not one still under the start lights.
+    const sessionType = liveRaceState?.session_type ?? info.sessionType;
+    const canYellowFlag = state === 'Running' && sessionType !== 'FastestLap';
+    const stateLabel = isVirtualSafetyCar(liveRaceState) ? 'Virtual Safety Car' : STATE_LABELS[state];
 
     const apiPost = async (path) => {
         try { await fetch(`${API_URL}${path}`, { method: 'POST' }); } catch { /* ignore */ }
@@ -286,7 +293,7 @@ export default function RaceControl() {
                 </div>
                 <div className={`rc-state rc-state--${(state ?? 'unknown').toLowerCase()}`}>
                     {/* No state with info loaded means nothing is staged, not that we're offline. */}
-                    {STATE_LABELS[state] ?? (infoLoaded ? 'Not started' : 'Connecting…')}
+                    {stateLabel ?? (infoLoaded ? 'Not started' : 'Connecting…')}
                 </div>
             </section>
 
@@ -337,9 +344,11 @@ export default function RaceControl() {
 
                 {live && (
                     <>
-                        <button className="rc-btn rc-btn--yellow" onClick={yellowFlag}>
-                            <Pause size={32} /> Yellow Flag
-                        </button>
+                        {canYellowFlag && (
+                            <button className="rc-btn rc-btn--yellow" onClick={yellowFlag}>
+                                <Pause size={32} /> Yellow Flag
+                            </button>
+                        )}
                         <button className="rc-btn rc-btn--end" onClick={endRace}>
                             <ChequeredFlagIcon /> End Race
                         </button>
@@ -349,7 +358,7 @@ export default function RaceControl() {
                 {state === 'Yellow' && (
                     <>
                         <div className="rc-yellow-countdown">
-                            Race pauses in {yellowSecondsLeft}s
+                            Dash Window ends in {yellowSecondsLeft}s
                         </div>
                         <button className="rc-btn rc-btn--start" onClick={resumeRace}>
                             <Play size={32} /> Resume Now

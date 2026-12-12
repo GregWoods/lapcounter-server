@@ -1,5 +1,5 @@
 /* The yellow flag: one full-width bar, vertically centred, non-blocking and with no
-   backdrop, so the grace period and the pause after it look the same. */
+   backdrop, so the Dash Window and the pause after it look the same. */
 #yellowbarwrap {
     position: fixed;
     inset: 0;
@@ -13,6 +13,7 @@
 #yellowbar {
     width: 100%;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
     position: relative;
@@ -24,6 +25,26 @@
     line-height: 1.1;
     letter-spacing: 0.05em;
     font-variant-numeric: tabular-nums;
+}
+
+/* The smaller lines: "Dash Window ends in…" above the countdown, and the Virtual Safety
+   Car's title and "No overtaking" */
+.yellowbarline {
+    display: flex;
+    align-items: center;
+    gap: 2vh;
+    font-size: 6vh;
+    letter-spacing: 0.02em;
+}
+
+/* Narrower than the countdown digits, so it still fits the width of a 16:9 screen */
+#yellowbarvsc {
+    font-size: 11vh;
+}
+
+.yellowbaricon {
+    height: 8vh;
+    width: 8vh;
 }
 
 /* Semi-transparent yellow wash over the whole screen once the power is cut. */

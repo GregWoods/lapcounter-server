@@ -121,6 +121,33 @@ def test_grace_expiry_publishes_the_configured_post_grace_power(lapdata):
     assert lapdata.published[-1]['power_pct'] == 30
 
 
+def test_zero_dash_window_goes_straight_to_the_post_dash_power(lapdata):
+    """A Dash Window of 0 (the Virtual Safety Car preset) needs no countdown: the
+    expiry fires at once with the post-dash power."""
+    lapdata.race.yellow_grace_seconds = 0
+    lapdata.race.yellow_post_grace_power_pct = 40
+    control('yellow')
+    assert [t.interval for t in lapdata.timers] == [0]
+    lapdata.timers[0].fire()
+    assert lapdata.published[-1]['state'] == 'Paused'
+    assert lapdata.published[-1]['power_pct'] == 40
+
+
+def test_no_yellow_flag_in_a_fastest_lap_race(lapdata):
+    lapdata.race.session_type = 'FastestLap'
+    control('yellow')
+    assert lapdata.race.state == 'Running'
+    assert lapdata.timers == [] and lapdata.published == []
+
+
+@pytest.mark.parametrize('state', ['NotStarted', 'ArmedForStart', 'Paused', 'Finished'])
+def test_yellow_only_flags_a_race_that_is_racing(lapdata, state):
+    lapdata.race.state = state
+    control('yellow')
+    assert lapdata.race.state == state
+    assert lapdata.published == []
+
+
 def test_fractional_grace_still_reaches_one_a_second_before_the_cut(lapdata):
     lapdata.race.yellow_grace_seconds = 5.5
     control('yellow')

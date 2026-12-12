@@ -702,6 +702,15 @@ def handle_race_control(data: dict, arrival: float):
         # yellow_grace_seconds while lapdata publishes a once-a-second countdown, then
         # the race moves to Paused (BLE reacts to that race_state transition by cutting
         # power). Operator can still cancel early with 'resume' ("Resume Now").
+        # No yellow flag in a Fastest Lap race (#73): marshals reslot a car without
+        # stopping drivers on hot laps, so RaceControl doesn't offer it; this catches any
+        # other client. Only a race that is racing can be flagged.
+        if race.session_type == 'FastestLap':
+            logger.info("yellow ignored: no yellow flag in a Fastest Lap race")
+            return
+        if race.state not in ('Running', 'Yellow'):
+            logger.info(f"yellow ignored: race is {race.state}")
+            return
         _cancel_yellow_timers()
         race.yellow()
         publish_race_state()
