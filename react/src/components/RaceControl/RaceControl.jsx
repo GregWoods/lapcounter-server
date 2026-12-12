@@ -5,6 +5,7 @@ import { useGuestBase } from '../utils/meetingPaths';
 import { House, Flag, Pause, Play, CarFront, RotateCcw } from 'lucide-react';
 import MqttSubscriber from '../MqttSubscriber';
 import useLapdataAlive from '../hooks/useLapdataAlive.js';
+import useLayer1Status from '../hooks/useLayer1Status.js';
 import ChequeredFlagIcon from '../ChequeredFlagIcon';
 import EditCarsModal from './EditCarsModal';
 import { API_URL, MQTT_URL } from '../../endpoints.js';
@@ -32,8 +33,8 @@ export default function RaceControl() {
     const [lapdataAlive, noteLapdataRaceState] = useLapdataAlive();
     const raceState = lapdataAlive ? lastRaceState : null;
     // Same rule as LapCounter: Layer 1's Last Will, or BLE's powerbase link down.
-    const [layer1Status, setLayer1Status] = useState(null);
-    const trackOnline = layer1Status?.online !== false && layer1Status?.powerbase_connected !== false;
+    const layer1 = useLayer1Status();
+    const trackOnline = layer1.trackOnline;
     const [infoLoaded, setInfoLoaded] = useState(false);
     const [info, setInfo] = useState({
         meetingName: '', sessionType: null, sessionNumber: null, raceNumber: null,
@@ -216,7 +217,7 @@ export default function RaceControl() {
     // Yellow Flag - Safety Car slows every car instead of stopping them, so it needs a
     // Layer 1 that can limit power: on GPIO the others would race on at full speed while
     // the "off" driver reslots. Also offered during a Dash Window, to switch to it.
-    const hasPowerControl = (layer1Status?.capabilities ?? []).includes('power_control');
+    const hasPowerControl = layer1.capabilities.includes('power_control');
     const canSafetyCar = ['Running', 'Yellow'].includes(state) && sessionType !== 'FastestLap'
         && hasPowerControl;
     const safetyCarButton = canSafetyCar && (
@@ -295,7 +296,7 @@ export default function RaceControl() {
                 mqttHost={MQTT_URL}
                 onRaceStateMessage={onRaceState}
                 onAdminUpdateMessage={loadInfo}
-                onLayer1StatusMessage={setLayer1Status}
+                onLayer1StatusMessage={layer1.onLayer1Status}
                 clientRef={clientRef}
             />
 

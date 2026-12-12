@@ -133,6 +133,14 @@ def test_crossings_are_numbered_in_sequence_overall_and_per_car(fresh_state):
     assert {p['source'] for p in sent} == {ble.SOURCE}
 
 
+def test_every_crossing_names_this_layer1(fresh_state):
+    """A stable name, unlike `source` (#116): with GPIO running alongside, lapdata needs
+    to know which device a crossing came from."""
+    ble.handle_slot_notification(None, packet(1, t1=ticks(50)))    # seed
+    ble.handle_slot_notification(None, packet(1, t1=ticks(55)))
+    assert [p['layer1'] for p in _of(fresh_state, ble.MQTT_TIMESTAMP_TOPIC)] == ['ble']
+
+
 def test_a_crossing_made_while_disconnected_is_still_counted(fresh_state):
     """⚠️ Regression (Greg, 2026-09-20): "those crossings are real laps". The powerbase
     reports each car's last crossing as absolute state, so one made while the link was
@@ -776,7 +784,8 @@ def test_mqtt_connect_advertises_capabilities():
         publish=lambda topic, payload, retain=False: published.append((topic, json.loads(payload), retain)),
     )
     ble.on_mqtt_connect(client, None, None, None, None)
-    topic, payload, retain = next(p for p in published if p[0] == 'layer1_status')
+    # Its own topic (#116), so GPIO running alongside can't overwrite it.
+    topic, payload, retain = next(p for p in published if p[0] == 'layer1_status/ble')
     assert retain is True
     assert payload['layer1'] == 'ble'
     assert 'power_control' in payload['capabilities']

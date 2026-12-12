@@ -26,6 +26,11 @@ mqtt_hostname = os.getenv('MQTT_HOSTNAME')
 logger.info(f"MQTT_HOSTNAME: {mqtt_hostname}")
 
 MQTT_TIMESTAMP_TOPIC = "car_timestamp"
+# This Layer 1's stable name (#116): on every crossing, and the key of its own retained
+# status topic, so BLE running alongside can't overwrite it. Both lane containers share
+# it, so either one's Last Will takes the whole Layer 1 offline (see will_set below).
+LAYER1 = "gpio"
+STATUS_TOPIC = f"layer1_status/{LAYER1}"
 # Same as BLE: the broker publishes our Last Will 1.5x this after we stop answering, and
 # lapdata pauses the race on it. Detecting a dead lane container within seconds rather
 # than paho's default 90 matters: every crossing on that lane meanwhile is a lost lap.
@@ -64,7 +69,7 @@ client = None
 def send_lap_time(car_number, crossing_counter_ms):
     lapdata = {"car": car_number, "lane": lane_idx + 1,
                "counter_ms": crossing_counter_ms, "clock": CLOCK,
-               "source": SOURCE, "seq": next_seq()}
+               "layer1": LAYER1, "source": SOURCE, "seq": next_seq()}
     lapjson = json.dumps(lapdata)
     logger.info(lapjson)
     # QoS 1 (#78): paho holds it while the broker link is down, and the broker queues it
@@ -101,7 +106,7 @@ def layer1_status(online=True):
     # minimal capability set; both lane containers publish the same payload. `online` is
     # this container's own MQTT link: False only in its Last Will.
     return json.dumps({
-        'layer1': 'gpio',
+        'layer1': LAYER1,
         'capabilities': ['lap_timing'],
         'timing_resolution_ms': 1,
         'online': online,
@@ -111,7 +116,7 @@ def on_connect(_client, _userdata, _flags, _reason_code, _properties):
     # Retained: a browser or lapdata connecting mid-meet needs the answer immediately.
     # Republished on every reconnect too, since our will may have fired while the link
     # was down, or a broker restart cleared it.
-    _client.publish('layer1_status', layer1_status(), retain=True)
+    _client.publish(STATUS_TOPIC, layer1_status(), retain=True)
 
 def on_disconnect(_client, _userdata, _flags, reason_code, _properties):
     logger.warning(f"MQTT link lost ({reason_code}); paho reconnects. Crossings meanwhile "
@@ -123,7 +128,7 @@ client.on_disconnect = on_disconnect
 # Either lane container dying sets the whole Layer 1 offline, which is right: that lane's
 # crossings can't be counted. lapdata pauses the race and every display says Track
 # offline, as with BLE. The container's restart republishes online.
-client.will_set('layer1_status', layer1_status(online=False), retain=True)
+client.will_set(STATUS_TOPIC, layer1_status(online=False), retain=True)
 client.connect(mqtt_hostname, keepalive=MQTT_KEEPALIVE_S)
 # create a new thread to handle the network loop. Also handles reconnecting
 client.loop_start()

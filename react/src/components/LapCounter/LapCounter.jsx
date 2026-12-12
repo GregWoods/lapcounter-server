@@ -9,6 +9,7 @@ import SoundBlockedModal from './SoundBlockedModal.jsx';
 import ApiUnreachableModal from './ApiUnreachableModal.jsx';
 import YellowFlagRacePaused from './YellowFlagRacePaused.jsx';
 import useLapdataAlive from '../hooks/useLapdataAlive.js';
+import useLayer1Status from '../hooks/useLayer1Status.js';
 import { useState, useRef, useEffect } from 'react';
 import { useLoaderData } from 'react-router-dom';
 import { defaultConfig, defaultRace, getInitialDrivers } from '../../defaultConfig.js';
@@ -87,12 +88,11 @@ const LapCounter = () => {
     // No need to ask lapdata for the current state on load: race_state is retained and
     // heartbeated (#76). Silence, or its retained Offline will, means lapdata is gone.
     const [lapdataAlive, noteLapdataRaceState] = useLapdataAlive();
-    // Layer 1's retained layer1_status. `online` false is its Last Will; BLE also says
-    // when its powerbase link is down — the one loss where power can't be cut, so this
-    // screen telling drivers to stop is all there is. A Layer 1 that says neither (GPIO)
-    // is online.
-    const [layer1Status, setLayer1Status] = useState(null);
-    const trackOnline = layer1Status?.online !== false && layer1Status?.powerbase_connected !== false;
+    // Every Layer 1's retained layer1_status/<name>. A dead one, or BLE's powerbase link
+    // down (the one loss where power can't be cut, so this screen telling drivers to stop
+    // is all there is), is Track offline.
+    const layer1 = useLayer1Status();
+    const trackOnline = layer1.trackOnline;
 
     const [racePhase, setRacePhase] = useState(pendingRace?.lane_assignments ? 'getready' : null);
     const [startLightsShown, setStartLightsShown] = useState(false);
@@ -277,7 +277,7 @@ const LapCounter = () => {
                 <MqttSubscriber
                     mqttHost={MQTT_URL}
                     onRaceStateMessage={processRaceStateMsg}
-                    onLayer1StatusMessage={setLayer1Status}
+                    onLayer1StatusMessage={layer1.onLayer1Status}
                     debug={DEBUG}
                 />
                 <Header
