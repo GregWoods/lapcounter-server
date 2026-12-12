@@ -3,6 +3,7 @@ import { useLoaderData, useRouteLoaderData, Link } from 'react-router-dom';
 import { ChevronDown, ChevronRight, House, LogOut } from 'lucide-react';
 import { useAdminAuth } from '../../contexts/adminAuth';
 import MqttSubscriber from '../MqttSubscriber.jsx';
+import useLayer1Status from '../hooks/useLayer1Status.js';
 import SessionForm from './SessionForm.jsx';
 import SessionTypeIcon from './SessionTypeIcon.jsx';
 import './Admin.css';
@@ -40,12 +41,11 @@ const Sessions = () => {
         mqttClientRef.current?.publish('admin_update', JSON.stringify({ reason, ...extra, sender: senderId.current }));
     };
 
-    // null = no layer1_status seen yet. Treated the same as "no power control" for
-    // gating the session form's power-percentage fields — the form must never let an
-    // operator set a percentage that silently does nothing, so "unknown" defaults to
-    // the safe, locked state rather than briefly showing the fields as editable.
-    const [layer1Capabilities, setLayer1Capabilities] = useState(null);
-    const hasPowerControl = !!layer1Capabilities?.includes('power_control');
+    // No layer1_status seen yet counts as "no power control": the form must never offer
+    // a setting that silently does nothing, so "unknown" hides the Safety Car power
+    // rather than briefly showing it.
+    const layer1 = useLayer1Status();
+    const hasPowerControl = layer1.capabilities.includes('power_control');
 
     const base = `/m/${meeting.public_id}`;
 
@@ -105,7 +105,7 @@ const Sessions = () => {
                 mqttHost={MQTT_URL}
                 clientRef={mqttClientRef}
                 onAdminUpdateMessage={msg => { if (msg?.sender !== senderId.current) reload(); }}
-                onLayer1StatusMessage={msg => setLayer1Capabilities(msg.capabilities || [])}
+                onLayer1StatusMessage={layer1.onLayer1Status}
             />
             <div className="admin-header">
                 <div className="admin-header-left">

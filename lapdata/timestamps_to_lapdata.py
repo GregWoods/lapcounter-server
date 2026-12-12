@@ -63,13 +63,13 @@ _yellow_generation = 0
 # timers on theirs — so a timer's check-then-act can't interleave with a message.
 _race_lock = threading.RLock()
 
-# Capabilities of whichever Layer 1 is currently running, from its retained
-# layer1_status message (empty until one arrives — treated the same as "no
-# capabilities" so a browser never sees a capability that hasn't actually been
-# confirmed). lapdata doesn't act on this itself; it's folded into race_state purely so
-# React can grey out settings that need a capability the running Layer 1 lacks, and the
-# Admin form can lock the yellow-flag power percentages without duplicating this
-# subscription. See CLAUDE.md "Layer 1 capability advertising".
+# Each Layer 1's retained status, by name, from layer1_status/<name> (#116): BLE and GPIO
+# can run side by side, so neither may overwrite the other's. The name is only a key;
+# nothing branches on it. _layer1_capabilities is what they can do between them (empty
+# until a status arrives, the same as "no capabilities", so nothing is offered before it
+# is confirmed): whether a Safety Car is allowed, and folded into race_state for React.
+# See CLAUDE.md "Layer 1 capability advertising".
+_layer1_statuses: dict = {}
 _layer1_capabilities: list = []
 
 # Hardware-level: the last crossing seen per lane, for phantom-trigger filtering. None
@@ -927,19 +927,26 @@ def publish_race_state():
     client.publish('race_state', json.dumps(state_dict), retain=True)
 
 
-def handle_layer1_status(data: dict):
-    """Store the capabilities of whichever Layer 1 is currently running (a retained
-    message, so this fires immediately on every connect/reconnect). Never branch on
-    data.get('layer1') here or anywhere downstream — only on the capabilities list."""
+def handle_layer1_status(name: str, data: dict | None):
+    """Store one Layer 1's status (retained, so this fires for every Layer 1 on each
+    connect/reconnect). `data` None is a cleared topic: that Layer 1 was removed on
+    purpose (deploy.ps1 stopping the one not in use), so it is forgotten, not offline.
+    Never branch on the name here or anywhere downstream, only on capabilities."""
     global _layer1_capabilities
-    _layer1_capabilities = data.get('capabilities', [])
+    if data is None:
+        _layer1_statuses.pop(name, None)
+    else:
+        _layer1_statuses[name] = data
+    _layer1_capabilities = sorted({c for s in _layer1_statuses.values() for c in s.get('capabilities', [])})
+    if data is None:
+        return
     # Layer 1's Last Will: it can't publish crossings. (A Layer 1 that doesn't say is
     # online.) A powerbase link drop is deliberately not this — the crossings made while
     # it was down arrive on reconnect and must count, so BLE asks for the pause itself
     # once they're in.
     if data.get('online') is False:
         with _race_lock:
-            if _stop_race(f"Layer 1 ({data.get('layer1')}) went offline"):
+            if _stop_race(f"Layer 1 ({name}) went offline"):
                 publish_race_state()
 
 
@@ -949,6 +956,11 @@ def on_message(_client, _userdata, msg):
     # and the anchor is a running minimum of exactly that.
     arrival = time.monotonic()
     try:
+        if msg.topic.startswith('layer1_status/'):
+            # An empty retained message clears the topic (data None).
+            handle_layer1_status(msg.topic[len('layer1_status/'):],
+                                 json.loads(msg.payload) if msg.payload else None)
+            return
         data = json.loads(msg.payload.decode('utf-8', 'ignore'))
         # Deliberately outside _race_lock: a clock sample touches no race state, and
         # these arrive several times a second. Blocking them behind a crossing or a
@@ -956,9 +968,6 @@ def on_message(_client, _userdata, msg):
         # the anchor. ClockAnchors has its own lock.
         if msg.topic == 'layer1_clock':
             handle_layer1_clock(data, arrival)
-            return
-        if msg.topic == 'layer1_status':
-            handle_layer1_status(data)
             return
         with _race_lock:
             if msg.topic == 'car_timestamp':
@@ -976,7 +985,7 @@ def on_connect(_client, _userdata, _flags, _reason_code, _properties):
     # could stage or start a race, and a stale clock sample is only late.
     _client.subscribe('car_timestamp', qos=1)
     _client.subscribe('layer1_clock')
-    _client.subscribe('layer1_status')
+    _client.subscribe('layer1_status/+')
     _client.subscribe('race_control')
     logger.info("Connected to MQTT broker")
 

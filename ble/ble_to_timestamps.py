@@ -41,6 +41,11 @@ RECONNECT_FAST_DELAY = float(os.getenv('BLE_RECONNECT_FAST_DELAY', '1'))
 RECONNECT_FAST_WINDOW_S = float(os.getenv('BLE_RECONNECT_FAST_WINDOW', '30'))
 
 MQTT_TIMESTAMP_TOPIC = "car_timestamp"
+# This Layer 1's stable name (#116): on every crossing, and the key of its own retained
+# status topic, so another Layer 1 running alongside (GPIO, timing laps while this one
+# controls power) can't overwrite it. Unlike `source` it doesn't change between runs.
+LAYER1 = "ble"
+STATUS_TOPIC = f"layer1_status/{LAYER1}"
 MQTT_CLOCK_TOPIC = "layer1_clock"
 
 # Plan A (docs/lap-timing-plan.md), confirmed by HW-12 on 2026-09-20: the Throttle
@@ -290,7 +295,7 @@ def _layer1_status(online: bool = True) -> str:
     Command writes throughout this file assume. Nothing downstream may branch on
     'layer1', only on 'capabilities' (CLAUDE.md "Layer 1 capability advertising")."""
     return json.dumps({
-        'layer1': 'ble',
+        'layer1': LAYER1,
         'capabilities': CAPABILITIES,
         'timing_resolution_ms': 10,
         'online': online,
@@ -300,7 +305,7 @@ def _layer1_status(online: bool = True) -> str:
 
 # The broker publishes this if we vanish (a crash, a dropped Pi link), so lapdata pauses
 # the race and every display says the track is offline.
-mqtt_client.will_set('layer1_status', _layer1_status(online=False), retain=True)
+mqtt_client.will_set(STATUS_TOPIC, _layer1_status(online=False), retain=True)
 
 
 def counter_ms(device_ticks: int) -> int:
@@ -330,7 +335,8 @@ def publish_crossing(car_number: int, lane: int, device_ticks: int):
     seq = next(_crossing_sequence)
     payload = {"car": car_number, "lane": lane,
                "counter_ms": counter_ms(device_ticks), "clock": _clock,
-               "source": SOURCE, "seq": seq, "car_seq": next(_car_sequence[car_number - 1])}
+               "layer1": LAYER1, "source": SOURCE, "seq": seq,
+               "car_seq": next(_car_sequence[car_number - 1])}
     # QoS 1 (#78): paho holds it while our broker link is down and sends it on reconnect,
     # and the broker queues it for lapdata's persistent session. A redelivery is dropped
     # by lapdata on (car, clock, counter_ms).
@@ -677,7 +683,7 @@ def on_mqtt_connect(client, _userdata, _flags, _reason_code, _properties):
 
 
 def _publish_layer1_status(client=None):
-    (client or mqtt_client).publish('layer1_status', _layer1_status(), retain=True)
+    (client or mqtt_client).publish(STATUS_TOPIC, _layer1_status(), retain=True)
 
 
 def on_mqtt_disconnect(_client, _userdata, _flags, _reason_code, _properties):

@@ -48,10 +48,11 @@ const MqttSubscriber = ({ mqttHost, onRaceStateMessage, onRaceControlMessage, on
         }
 
         if (onLayer1StatusMessage) {
-            // Retained: whatever Layer 1 is running publishes its capabilities once on
-            // connect, so a subscriber joining mid-meet gets the answer immediately
-            // rather than waiting for the next race_state.
-            client.subscribe('layer1_status', { qos: 0 }, (error) => {
+            // Retained, one topic per Layer 1 (layer1_status/ble, layer1_status/gpio; #116),
+            // so a subscriber joining mid-meet gets every one at once. Called as
+            // (name, status), with status null when a topic is cleared; collect them
+            // with useLayer1Status.
+            client.subscribe('layer1_status/+', { qos: 0 }, (error) => {
                 if (error) console.log('Subscribe error (layer1_status)', error);
                 else if (debug) console.log('Subscribed to layer1_status');
             });
@@ -68,6 +69,12 @@ const MqttSubscriber = ({ mqttHost, onRaceStateMessage, onRaceControlMessage, on
             if (debug) console.log('Mqtt Reconnecting');
         };
         const handleMessage = (topic, message) => {
+            if (topic.startsWith('layer1_status/')) {
+                // An empty retained message clears the topic: that Layer 1 is gone.
+                const text = message.toString();
+                onLayer1StatusMessage?.(topic.slice('layer1_status/'.length), text ? JSON.parse(text) : null);
+                return;
+            }
             const parsed = JSON.parse(message.toString());
             if (topic === 'race_state' && onRaceStateMessage) {
                 onRaceStateMessage(parsed);
@@ -77,9 +84,6 @@ const MqttSubscriber = ({ mqttHost, onRaceStateMessage, onRaceControlMessage, on
             }
             if (topic === 'admin_update' && onAdminUpdateMessage) {
                 onAdminUpdateMessage(parsed);
-            }
-            if (topic === 'layer1_status' && onLayer1StatusMessage) {
-                onLayer1StatusMessage(parsed);
             }
         };
 

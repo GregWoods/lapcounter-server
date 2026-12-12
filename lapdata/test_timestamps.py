@@ -323,7 +323,7 @@ def test_car_timestamp_is_subscribed_at_qos_1_and_control_topics_are_not(monkeyp
     monkeypatch.setattr(tsl.race, 'race_id', 5)
     monkeypatch.setattr(tsl, 'publish_race_state', lambda: None)
     tsl.on_connect(fake, None, None, None, None)
-    assert subscribed == {'car_timestamp': 1, 'layer1_clock': 0, 'layer1_status': 0, 'race_control': 0}
+    assert subscribed == {'car_timestamp': 1, 'layer1_clock': 0, 'layer1_status/+': 0, 'race_control': 0}
 
 
 # --- driver_penalty ---
@@ -668,7 +668,7 @@ def staged_race(monkeypatch, publish_calls):
 @pytest.mark.parametrize('state', ['Running', 'Yellow'])
 def test_a_lost_layer1_pauses_a_racing_race(staged_race, state):
     tsl.race.state = state
-    tsl.handle_layer1_status({'layer1': 'ble', 'online': False, 'capabilities': []})
+    tsl.handle_layer1_status('ble', {'layer1': 'ble', 'online': False, 'capabilities': []})
     assert tsl.race.state == 'Paused' and tsl.race.power_pct == 0
     assert staged_race[-1][1]['state'] == 'Paused'
 
@@ -677,7 +677,7 @@ def test_a_lost_layer1_during_the_start_lights_aborts_the_start(staged_race):
     """A Paused race has no lights-out to resume from, so the operator re-arms."""
     tsl.race.state = 'ArmedForStart'
     tsl.race.start_lights = 3
-    tsl.handle_layer1_status({'layer1': 'ble', 'online': False})
+    tsl.handle_layer1_status('ble', {'layer1': 'ble', 'online': False})
     assert tsl.race.state == 'NotStarted' and tsl.race.start_lights == 0
 
 
@@ -694,14 +694,58 @@ def test_a_pause_leaves_a_race_that_isnt_racing_alone(staged_race, state):
 def test_a_powerbase_link_drop_alone_does_not_pause(staged_race):
     """Its crossings arrive on reconnect and must count; BLE asks for the pause after."""
     tsl.race.state = 'Running'
-    tsl.handle_layer1_status({'layer1': 'ble', 'online': True, 'powerbase_connected': False})
+    tsl.handle_layer1_status('ble', {'layer1': 'ble', 'online': True, 'powerbase_connected': False})
     assert tsl.race.state == 'Running'
 
 
 def test_a_layer1_that_says_nothing_about_online_is_online(staged_race):
     tsl.race.state = 'Running'
-    tsl.handle_layer1_status({'layer1': 'gpio', 'capabilities': ['lap_timing']})
+    tsl.handle_layer1_status('gpio', {'layer1': 'gpio', 'capabilities': ['lap_timing']})
     assert tsl.race.state == 'Running'
+
+
+# --- A status per Layer 1 (#116) ---
+
+@pytest.fixture
+def layer1s(monkeypatch):
+    monkeypatch.setattr(tsl, '_layer1_statuses', {})
+    monkeypatch.setattr(tsl, '_layer1_capabilities', [])
+
+
+BLE_STATUS = {'layer1': 'ble', 'online': True, 'capabilities': ['lap_timing', 'power_control']}
+GPIO_STATUS = {'layer1': 'gpio', 'online': True, 'capabilities': ['lap_timing']}
+
+
+def test_two_layer1s_dont_overwrite_each_other(layer1s):
+    """BLE for power and GPIO for timing: GPIO's status mustn't take power control away."""
+    tsl.handle_layer1_status('ble', BLE_STATUS)
+    tsl.handle_layer1_status('gpio', GPIO_STATUS)
+    assert tsl._layer1_capabilities == ['lap_timing', 'power_control']
+
+
+def test_a_cleared_layer1_is_forgotten_not_offline(layer1s, staged_race):
+    """deploy.ps1 clears the topic of the Layer 1 it stopped on purpose."""
+    tsl.race.state = 'Running'
+    tsl.handle_layer1_status('ble', BLE_STATUS)
+    tsl.handle_layer1_status('gpio', GPIO_STATUS)
+    tsl.handle_layer1_status('ble', None)
+    assert tsl._layer1_capabilities == ['lap_timing']
+    assert tsl.race.state == 'Running'
+
+
+def test_one_layer1_going_offline_pauses_the_race(layer1s, staged_race):
+    tsl.race.state = 'Running'
+    tsl.handle_layer1_status('ble', BLE_STATUS)
+    tsl.handle_layer1_status('gpio', {**GPIO_STATUS, 'online': False})
+    assert tsl.race.state == 'Paused'
+
+
+def test_a_cleared_status_topic_reaches_the_handler(layer1s):
+    tsl.handle_layer1_status('ble', BLE_STATUS)
+    tsl.on_message(None, None, types.SimpleNamespace(topic='layer1_status/ble', payload=b''))
+    assert tsl._layer1_statuses == {}
+    tsl.on_message(None, None, types.SimpleNamespace(topic='layer1_status/gpio', payload=json.dumps(GPIO_STATUS).encode()))
+    assert tsl._layer1_capabilities == ['lap_timing']
 
 
 def test_lapdata_losing_the_broker_pauses_the_race(staged_race):

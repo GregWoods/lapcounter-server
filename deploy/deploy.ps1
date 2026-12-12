@@ -106,10 +106,18 @@ if (-not $VerifyOnly) {
     # mid-deploy - and the verify step below confirms the end state.
     $profileArg = if ($Layer1 -eq 'gpio') { '--profile gpio ' } else { '' }
     $stale      = if ($Layer1 -eq 'gpio') { 'ble' } else { 'gpio-1 gpio-2' }
+    # Every Layer 1 has its own retained status (#116), and stopping one fires its Last
+    # Will (online: false), which every display would read as Track offline and lapdata
+    # as a lost link that pauses the race. So once it's stopped on purpose, clear its
+    # topic: an empty retained message means "not part of this setup", not "dead". The
+    # sleep lets the Will land first, or it would replace the clear.
+    $staleTopic = if ($Layer1 -eq 'gpio') { 'layer1_status/ble' } else { 'layer1_status/gpio' }
+    # The pre-#116 shared layer1_status topic is cleared too: nothing reads it any more.
+    $forget     = "sleep 2 && docker exec mosquitto mosquitto_pub -r -n -t $staleTopic && docker exec mosquitto mosquitto_pub -r -n -t layer1_status"
 
     # `pull` is REQUIRED: compose uses pull_policy:missing and every service is
     # pinned to :latest, so `up -d` alone silently keeps the old images.
-    ssh -o BatchMode=yes $PI "cd /opt/lapcounter && docker compose ${profileArg}pull && docker compose ${profileArg}up -d && (docker stop $stale 2>/dev/null || true)"
+    ssh -o BatchMode=yes $PI "cd /opt/lapcounter && docker compose ${profileArg}pull && docker compose ${profileArg}up -d && (docker stop $stale 2>/dev/null || true) && $forget"
     if ($LASTEXITCODE -ne 0) { throw 'Deployment failed on the Pi.' }
     Ok "pull + up -d complete (layer 1: $Layer1, stopped: $stale)"
     Start-Sleep -Seconds 30
