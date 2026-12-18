@@ -245,6 +245,21 @@ def test_leaving_yellow_cancels_the_countdown(lapdata, command, state):
     assert lapdata.race.yellow_seconds_left is None
 
 
+def test_a_manual_end_is_logged_with_its_source_and_the_state_it_ended(lapdata, caplog):
+    """A race that stopped short has to be explainable from the log afterwards."""
+    control('yellow')
+    control('end', source='racecontrol')
+
+    assert 'MANUAL RACE END: race 1, from racecontrol, while Yellow (laps: Driver1 0)' in caplog.text
+
+
+def test_a_manual_end_without_a_source_still_ends_the_race(lapdata, caplog):
+    control('end')
+
+    assert lapdata.race.state == 'Finished'
+    assert 'MANUAL RACE END: race 1, from unknown client' in caplog.text
+
+
 # --- Start lights ---
 
 def test_rearm_ignores_the_previous_arms_lights_out(lapdata):

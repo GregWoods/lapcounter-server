@@ -848,7 +848,11 @@ def handle_race_control(data: dict, arrival: float):
 
     elif command == 'end':
         race_id = data.get('race_id')
+        # A race only ever gets an `end` because somebody asked for it: target laps and time
+        # expiry finish it without one. Logged so "why did it stop?" can be answered later.
+        source = data.get('source') or 'unknown client'
         if race_id is not None and race_id != race.race_id:
+            logger.warning(f"MANUAL RACE END: race {race_id}, which isn't loaded here, from {source}")
             _end_other_race(race_id)
             return
         if race.state == 'Abandoned':
@@ -859,6 +863,9 @@ def handle_race_control(data: dict, arrival: float):
         _cancel_start_timers()
         _cancel_yellow_timers()
         _cancel_end_timer()
+        laps = ', '.join(f"{d.driver_name} {d.laps_completed}" for d in race.drivers.values())
+        logger.warning(f"MANUAL RACE END: race {race.race_id}, from {source}, "
+                       f"while {race.state} (laps: {laps or 'no drivers'})")
         race.end()
         publish_race_state()
 
