@@ -1,6 +1,14 @@
 import re
 import pytest
-from cars import delete_blockers, is_uploaded_photo, photo_filename
+from cars import delete_blockers, is_uploaded_photo, photo_filename, sniff_photo_type
+
+
+def test_photo_type_comes_from_the_bytes_not_the_browser():
+    assert sniff_photo_type(b'\xff\xd8\xff\xe0' + b'\0' * 20) == 'image/jpeg'
+    assert sniff_photo_type(b'\x89PNG\r\n\x1a\n' + b'\0' * 20) == 'image/png'
+    assert sniff_photo_type(b'RIFF\0\0\0\0WEBPVP8 ') == 'image/webp'
+    assert sniff_photo_type(b'<html><script>') is None
+    assert sniff_photo_type(b'') is None
 
 
 def test_photo_filename_is_new_each_time_and_keeps_the_type():
@@ -32,9 +40,9 @@ def test_a_car_nothing_refers_to_can_be_deleted():
 
 
 def test_a_car_that_raced_or_is_on_a_lane_cannot_be_deleted():
-    assert delete_blockers(1, 0, 0) == ['it has been in 1 race']
+    assert delete_blockers(1, 0, 0) == ['it is in 1 race']
     assert delete_blockers(3, 2, 1) == [
-        'it has been in 3 races',
+        'it is in 3 races',
         'it is on a lane in 2 sessions',
         'it is in the car list of 1 meeting',
     ]

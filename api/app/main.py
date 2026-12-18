@@ -6,13 +6,15 @@ import traceback
 import uuid
 from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Field, Session, SQLModel, create_engine, func, select
 from typing import Annotated, Optional
 from datetime import datetime, timezone
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field as PydanticField
+from sqlalchemy.exc import IntegrityError
 from settings import Settings
 from model import *
 from responsemodel import RaceSessionWithState, RaceSessionSummary
@@ -77,6 +79,22 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 app.mount("/media", StaticFiles(directory=settings.MEDIA_FOLDER), name="media")
 
+
+async def limit_photo_upload(request: Request, call_next):
+    """Refuse an oversized car photo upload (#147) before its body is read: the multipart
+    parser would otherwise spool the whole thing to the Pi's SD card first."""
+    if request.method == 'PUT' and request.url.path.startswith('/cars/') and request.url.path.endswith('/photo'):
+        length = request.headers.get('content-length')
+        if length is None or not length.isdigit():
+            return JSONResponse(status_code=411, content={"detail": "Upload needs a Content-Length"})
+        if int(length) > cars_module.MAX_PHOTO_BYTES + 64 * 1024:   # room for the multipart framing
+            return JSONResponse(status_code=413, content={"detail": "Photo is too large (10 MB at most)"})
+    return await call_next(request)
+
+# Added before CORS, so it sits inside it and its refusals still carry CORS headers (the
+# last middleware added is the outermost).
+app.add_middleware(BaseHTTPMiddleware, dispatch=limit_photo_upload)
+
 # Any origin. CORS is an EXACT match on scheme+host+port, so a fixed list means the API
 # only works when the browser reached React on the one address it was built for — which is
 # what tied this stack to 192.168.8.3. React now derives its API address from whatever host
@@ -122,7 +140,7 @@ class CarIn(BaseModel):
     car_model_id: Optional[int] = None
     tyre_id: Optional[int] = None
     magnet: Optional[bool] = None
-    weight_added: Optional[float] = None
+    weight_added: Optional[float] = PydanticField(default=None, ge=0)
     modifications_notes: Optional[str] = None
     chip_hardware_id: Optional[int] = None
     chip_firmware_id: Optional[int] = None
@@ -201,9 +219,28 @@ def create_car(car_in: CarIn, dbsession: SessionDep, request: Request):
     fields["name"] = fields["name"].strip()
     car = Car(magnet=False, weight_added=0, **fields)
     dbsession.add(car)
-    dbsession.commit()
+    _commit_car(dbsession)
     dbsession.refresh(car)
     return _car_out(car, request, {})
+
+
+def _commit_car(dbsession):
+    # An unknown model, tyre or chip id is the caller's mistake, not a server error.
+    try:
+        dbsession.commit()
+    except IntegrityError:
+        dbsession.rollback()
+        raise HTTPException(status_code=422, detail="Unknown model, tyre or chip")
+
+
+def _active_session_lanes_with_car(dbsession, car_id: int) -> list:
+    """The enabled lanes the active session races this car on, or [] (no session too)."""
+    try:
+        race_session = get_active_session(dbsession)
+    except HTTPException:
+        return []
+    return [l["lane"] for l in session_lane_cars(dbsession, race_session)
+            if l["car_id"] == car_id and l["lane_enabled"]]
 
 
 @app.patch("/cars/{car_id}")
@@ -218,10 +255,18 @@ def update_car(car_id: int, car_in: CarIn, dbsession: SessionDep, request: Reque
     for required in ("magnet", "weight_added", "retired"):
         if required in fields and fields[required] is None:
             del fields[required]
+    if fields.get("retired") and not car.retired:
+        # Retiring only hides a car from the pickers: it would carry on racing on its lane,
+        # recorded in every race, while Edit Cars could no longer offer it back.
+        lanes = _active_session_lanes_with_car(dbsession, car.id)
+        if lanes:
+            raise HTTPException(status_code=409, detail=(
+                f"{car.name} is on lane {', '.join(map(str, lanes))} this session: put another car "
+                f"there first (Race Control, Edit Cars), then retire it."))
     for key, value in fields.items():
         setattr(car, key, value)
     dbsession.add(car)
-    dbsession.commit()
+    _commit_car(dbsession)
     dbsession.refresh(car)
     return _car_out(car, request, _car_uses(dbsession, [car.id]))
 
@@ -250,29 +295,34 @@ def _remove_uploaded_photo(picture):
 
 
 @app.put("/cars/{car_id}/photo")
-async def upload_car_photo(car_id: int, photo: UploadFile, dbsession: SessionDep, request: Request):
+def upload_car_photo(car_id: int, photo: UploadFile, dbsession: SessionDep, request: Request):
     """Replace a car's photo. Saved under a new name in CARS_MEDIA_FOLDER, which on the Pi is
-    the car_images volume, so it survives image updates; a replaced upload is deleted."""
+    the car_images volume, so it survives image updates; a replaced upload is deleted.
+
+    A plain def, so its file and DB work runs in the threadpool rather than stalling every
+    other request. An oversized body is refused before it is parsed, by limit_photo_upload."""
     car = _get_car_or_404(dbsession, car_id)
-    try:
-        filename = cars_module.photo_filename(car.id, photo.content_type)
-    except ValueError as e:
-        raise HTTPException(status_code=415, detail=str(e))
-    data = await photo.read(cars_module.MAX_PHOTO_BYTES + 1)
+    data = photo.file.read(cars_module.MAX_PHOTO_BYTES + 1)
     if len(data) > cars_module.MAX_PHOTO_BYTES:
         raise HTTPException(status_code=413, detail="Photo is too large (10 MB at most)")
-    if not data:
-        raise HTTPException(status_code=422, detail="The photo is empty")
+    try:
+        filename = cars_module.photo_filename(car.id, cars_module.sniff_photo_type(data))
+    except ValueError as e:
+        raise HTTPException(status_code=415, detail=str(e))
+    path = os.path.join(settings.CARS_MEDIA_FOLDER, filename)
     os.makedirs(settings.CARS_MEDIA_FOLDER, exist_ok=True)
-    with open(os.path.join(settings.CARS_MEDIA_FOLDER, filename), 'wb') as f:
+    with open(path, 'wb') as f:
         f.write(data)
     old = car.picture
     car.picture = filename
-    dbsession.add(car)
-    dbsession.commit()
+    try:
+        dbsession.add(car)
+        dbsession.commit()
+    except Exception:
+        os.remove(path)   # never leave a photo no car points at
+        raise
     dbsession.refresh(car)
-    if old != filename:
-        _remove_uploaded_photo(old)
+    _remove_uploaded_photo(old)
     return _car_out(car, request, _car_uses(dbsession, [car.id]))
 
 

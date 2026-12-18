@@ -3,19 +3,46 @@
 // screens (which show dozens of cars) never load a full-size photo.
 const MAX_EDGE = 1200;
 const QUALITY = 0.85;
+const UNREADABLE = "Couldn't read that photo. Try a JPEG or PNG (on an iPhone, set Camera > Formats to Most Compatible).";
+
+// createImageBitmap where it exists (and applies the photo's rotation); an <img> otherwise,
+// for older Safari. Current browsers rotate an <img> by its EXIF too.
+async function decode(file) {
+    if (typeof createImageBitmap === 'function') {
+        try {
+            return await createImageBitmap(file, { imageOrientation: 'from-image' });
+        } catch { /* fall back to <img> */ }
+    }
+    const url = URL.createObjectURL(file);
+    try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        return img;
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+}
 
 export async function resizePhoto(file) {
-    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    let image;
     try {
-        const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+        image = await decode(file);
+    } catch {
+        throw new Error(UNREADABLE);
+    }
+    try {
+        const width = image.width || image.naturalWidth;
+        const height = image.height || image.naturalHeight;
+        const scale = Math.min(1, MAX_EDGE / Math.max(width, height));
         const canvas = document.createElement('canvas');
-        canvas.width = Math.round(bitmap.width * scale);
-        canvas.height = Math.round(bitmap.height * scale);
-        canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        canvas.width = Math.round(width * scale);
+        canvas.height = Math.round(height * scale);
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', QUALITY));
-        if (!blob) throw new Error('Could not read that photo');
+        if (!blob) throw new Error(UNREADABLE);
         return blob;
     } finally {
-        bitmap.close();
+        image.close?.();
     }
 }

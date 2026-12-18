@@ -349,7 +349,11 @@ export default function RaceControl() {
                 </div>
             )}
 
-            {(info.sessionInProgress || info.nextSessionAvailable) && (info.noCars ? (
+            {/* Not mid-race: a race's cars are fixed once it's under way, so it can only be
+                fixed before the next one. */}
+            {(info.sessionInProgress || info.nextSessionAvailable)
+                && !['ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused'].includes(state)
+                && (info.noCars ? (
                 <div className="rc-regen-banner">
                     <span>No cars set up — races won&apos;t record which car anyone drove. Add your cars first.</span>
                     <Link to="/cars" className="rc-btn rc-btn--regen rc-btn--link">Cars</Link>

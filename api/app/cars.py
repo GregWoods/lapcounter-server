@@ -25,6 +25,18 @@ MAX_PHOTO_BYTES = 10 * 1024 * 1024
 UPLOAD_PREFIX = 'car-'
 
 
+def sniff_photo_type(data: bytes):
+    """The image type ``data`` really is, from its first bytes, or None. The browser's
+    stated content type is never trusted: whatever is saved is served as an image."""
+    if data.startswith(b'\xff\xd8\xff'):
+        return 'image/jpeg'
+    if data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'image/png'
+    if data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        return 'image/webp'
+    return None
+
+
 def photo_filename(car_id: int, content_type: str) -> str:
     """A new, unguessable filename for a car's photo, e.g. car-7-3f9a1c2b.jpg.
 
@@ -33,7 +45,7 @@ def photo_filename(car_id: int, content_type: str) -> str:
     """
     ext = PHOTO_TYPES.get((content_type or '').split(';')[0].strip().lower())
     if ext is None:
-        raise ValueError(f"Unsupported photo type {content_type!r}: use JPEG, PNG or WebP")
+        raise ValueError("That isn't a photo we can use: send a JPEG, PNG or WebP")
     return f"{UPLOAD_PREFIX}{car_id}-{secrets.token_hex(4)}.{ext}"
 
 
@@ -46,12 +58,12 @@ def is_uploaded_photo(picture) -> bool:
 def delete_blockers(races: int, session_lanes: int, meeting_lanes: int) -> list:
     """Why a car can't be deleted: anything that still refers to it. Empty = deletable.
 
-    A car that has raced stays for the record (its races keep showing it), so it is
-    retired instead; a car still on a lane must be taken off it first.
+    A car in a race (run or queued) stays for the record, so it is retired instead; a car
+    still on a lane must be taken off it first.
     """
     reasons = []
     if races:
-        reasons.append(f"it has been in {races} race{'s' if races != 1 else ''}")
+        reasons.append(f"it is in {races} race{'s' if races != 1 else ''}")
     if session_lanes:
         reasons.append(f"it is on a lane in {session_lanes} session{'s' if session_lanes != 1 else ''}")
     if meeting_lanes:

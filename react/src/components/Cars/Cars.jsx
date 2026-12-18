@@ -153,8 +153,12 @@ const Cars = () => {
     const [error, setError] = useState(null);
 
     const reload = async () => {
-        const res = await fetch(`${API_URL}/cars`);
-        if (res.ok) setCars(await res.json());
+        try {
+            const res = await fetch(`${API_URL}/cars`);
+            if (res.ok) setCars(await res.json());
+        } catch {
+            setError("Couldn't reach the server to refresh the list.");
+        }
     };
     const replace = (car) => setCars(cs => cs.map(c => c.id === car.id ? car : c));
 
@@ -187,9 +191,14 @@ const Cars = () => {
 
     const handleDelete = async (id) => {
         setError(null);
-        const res = await fetch(`${API_URL}/cars/${id}`, { method: 'DELETE' });
         setConfirmDeleteId(null);
-        if (!res.ok) { setError(await errorText(res, 'Failed to delete car')); return; }
+        try {
+            const res = await fetch(`${API_URL}/cars/${id}`, { method: 'DELETE' });
+            if (!res.ok) { setError(await errorText(res, 'Failed to delete car')); return; }
+        } catch {
+            setError("Couldn't reach the server: the car wasn't deleted.");
+            return;
+        }
         await reload();
     };
 
