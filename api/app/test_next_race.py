@@ -283,5 +283,88 @@ def test_count_running_race_counts_race_and_lane_without_mutating(test_drivers):
     counted = count_running_race(drivers, [(1, 4)])
 
     assert counted[0].completed_races == 19 and counted[0].lane4_count == 4
+    assert counted[0].session_lane4_count == 1 and counted[0].last_lane == 4
     assert counted[1].completed_races == 18, "Drivers not in the running race are unchanged"
     assert drivers[0].completed_races == 18, "Input must not be mutated"
+
+
+# ── Lane fairness: drivers swap lane (car) from race to race (#144) ───
+
+def only_lanes(test_lanes, *numbers):
+    for lane in test_lanes:
+        lane.enabled = lane.lane_number in numbers
+    return test_lanes
+
+
+def lane_of(result, driver_id):
+    return next(s.lane_number for s in result.lane_assignments if s.id == driver_id)
+
+
+def test_driver_does_not_repeat_last_lane(test_lanes, test_drivers):
+    """Two drivers, two lanes, equal counts everywhere: whoever had lane 1 last time
+    gets lane 2 now, every time (not just when the shuffle happens to suit)."""
+    lanes = only_lanes(test_lanes, 1, 2)
+    a, b = test_drivers[0], test_drivers[1]
+    a.last_lane, b.last_lane = 1, 2
+    for _ in range(50):
+        result = assign_drivers_to_lanes([a, b], lanes)
+        assert lane_of(result, a.id) == 2 and lane_of(result, b.id) == 1
+
+
+def test_whole_race_assignment_beats_lane_by_lane(test_lanes, test_drivers):
+    """X doesn't mind which lane; Y has used lane 2 a lot. Picking lane 1 first, the old
+    lane-by-lane pass could give it to X and leave Y on lane 2 again. Choosing for the
+    whole race always puts Y on lane 1."""
+    lanes = only_lanes(test_lanes, 1, 2)
+    x, y = test_drivers[0], test_drivers[1]
+    y.session_lane2_count = 5
+    for _ in range(50):
+        result = assign_drivers_to_lanes([x, y], lanes)
+        assert lane_of(result, y.id) == 1
+
+
+def test_session_counts_come_before_meeting_counts(test_lanes, test_drivers):
+    """The session's lane use decides (that's the car this session); the meeting's only
+    breaks a tie."""
+    lanes = only_lanes(test_lanes, 1, 2)
+    d = test_drivers[0]
+    d.session_lane1_count, d.session_lane2_count = 0, 1
+    d.lane1_count, d.lane2_count = 9, 1  # lane 1 heavily used in earlier sessions
+    for _ in range(20):
+        assert lane_of(assign_drivers_to_lanes([d], lanes), d.id) == 1
+
+
+def test_meeting_counts_break_a_session_tie(test_lanes, test_drivers):
+    lanes = only_lanes(test_lanes, 1, 2)
+    d = test_drivers[0]
+    d.lane1_count, d.lane2_count = 4, 2
+    for _ in range(20):
+        assert lane_of(assign_drivers_to_lanes([d], lanes), d.id) == 2
+
+
+def test_schedule_alternates_lanes_for_drivers_in_consecutive_races(test_lanes, test_drivers):
+    """The test-session complaint: a driver racing race after race kept the same car.
+    Two drivers on two lanes for four races must swap every race."""
+    lanes = only_lanes(test_lanes, 1, 2)
+    drivers = test_drivers[:2]
+    for d in drivers:
+        d.completed_races = 0
+    schedule = build_session_schedule(make_session(races_per_driver=4), drivers, lanes)
+
+    assert len(schedule) == 4
+    for driver in drivers:
+        used = [lane_of(setup, driver.id) for setup in schedule]
+        assert all(a != b for a, b in zip(used, used[1:])), f"driver {driver.id} repeated a lane: {used}"
+
+
+def test_full_schedule_gives_every_driver_every_lane_once(test_lanes, test_drivers):
+    """Six drivers, six lanes, six races: each driver drives each lane (car) exactly once."""
+    drivers = test_drivers[:6]
+    for d in drivers:
+        d.completed_races = 0
+    schedule = build_session_schedule(make_session(races_per_driver=6), drivers, test_lanes)
+
+    assert len(schedule) == 6
+    for driver in drivers:
+        used = [lane_of(setup, driver.id) for setup in schedule]
+        assert sorted(used) == [1, 2, 3, 4, 5, 6], f"driver {driver.id} lanes: {used}"

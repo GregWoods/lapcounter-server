@@ -369,7 +369,7 @@ Planned routes: `/` (leaderboard), `/nextrace` (lineup), `/tv` (full-screen disp
 `next_race.py:assign_drivers_to_lanes()` is the core business logic:
 1. Sorts drivers by sit_out_next_race, then completed_races (fewest first), then random
 2. Takes top N drivers where N = min(enabled lanes, available drivers)
-3. Assigns each driver to the lane they've used least (fairness balancing)
+3. Assigns lanes so drivers swap lane (car) from race to race (#144): it tries every assignment for the whole race (`best_lane_order()`, at most 720) and minimises `lane_cost()` summed over the drivers — first *not the lane they had in their last race*, then their lane use **this session** (the cars can change between sessions, so this is "same car again"), then their lane use this meeting. The same cost places a driver added from the bench or brought in when a lane is turned on.
 4. Returns `NextRaceSetup` with `lane_assignments` (6 slots, some empty) and `other_drivers`
 
 This function is deliberately DB-free for testability. The SQL query in `get_drivers_for_next_race_sql()` pre-sorts and aggregates lane counts.
