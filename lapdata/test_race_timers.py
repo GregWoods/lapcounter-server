@@ -257,7 +257,41 @@ def test_a_manual_end_without_a_source_still_ends_the_race(lapdata, caplog):
     control('end')
 
     assert lapdata.race.state == 'Finished'
-    assert 'MANUAL RACE END: race 1, from unknown client' in caplog.text
+    assert 'MANUAL RACE END: race 1, from unknown client, while Running (laps: Driver1 0)' in caplog.text
+
+
+def test_an_end_with_nothing_under_way_is_not_logged_as_a_manual_end(lapdata, caplog):
+    """A second tab's End after the race finished on laps didn't end anything."""
+    lapdata.race.end()
+    control('end', source='racecontrol')
+
+    assert 'MANUAL RACE END' not in caplog.text
+
+
+def test_a_race_finished_by_time_logs_no_manual_end(lapdata, caplog):
+    lapdata.race.race_end_time = time.time() + 60
+    tsl._schedule_end_timer()
+    lapdata.timers[-1].fire()
+
+    assert lapdata.race.state == 'Finished'
+    assert 'MANUAL RACE END' not in caplog.text
+
+
+def test_ending_a_stuck_race_logs_it_only_once_it_is_ended(lapdata, caplog, monkeypatch):
+    monkeypatch.setattr(tsl, 'fetch_running_recovery', lambda: None)
+    monkeypatch.setattr(tsl, '_api_reachable', True)
+    lapdata.race.end()  # nothing of our own under way
+    control('end', race_id=7, source='racecontrol')
+
+    assert "MANUAL RACE END: race 7, which wasn't loaded here, from racecontrol" in caplog.text
+
+
+def test_an_ignored_end_for_another_race_is_not_logged_as_a_manual_end(lapdata, caplog):
+    """Our own race is under way, so the end for the stuck one is ignored: it never happened."""
+    control('end', race_id=7, source='racecontrol')
+
+    assert lapdata.race.state == 'Running'
+    assert 'MANUAL RACE END' not in caplog.text
 
 
 # --- Start lights ---

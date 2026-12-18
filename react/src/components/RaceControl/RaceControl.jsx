@@ -248,6 +248,9 @@ export default function RaceControl() {
     // and can never end the next one. `source` is for lapdata's log.
     const [confirmingEndId, setConfirmingEndId] = useState(null);
     const confirmingEnd = canRestart && confirmingEndId != null && confirmingEndId === raceId;
+    // Forget the question once it stops applying, or it would pop back up by itself if the
+    // same race became under way again (an aborted start re-armed, a recovered race).
+    useEffect(() => { if (!confirmingEnd) setConfirmingEndId(null); }, [confirmingEnd]);
     const endRace = () => { publish('end', { source: 'racecontrol' }); setConfirmingEndId(null); };
     const restartButton = canRestart && (
         <button className="rc-btn rc-btn--ghost" onClick={() => setConfirmingRestart(true)}>
@@ -507,7 +510,11 @@ export default function RaceControl() {
                 <div className="rc-modal">
                     <div className="rc-confirm">
                         <h2>End race {raceNumber}?</h2>
-                        <p>The race finishes now, with the current positions as its result. It can&apos;t be resumed.</p>
+                        <p>
+                            {state === 'ArmedForStart'
+                                ? 'The race hasn’t started: ending it now records every driver as a non-starter, and it can’t be run again. To start again instead, use Restart Race.'
+                                : 'The race finishes now, as it stands. It can’t be resumed.'}
+                        </p>
                         <div className="rc-confirm-actions">
                             <button className="rc-btn rc-btn--end" onClick={endRace}>
                                 <ChequeredFlagIcon /> End Race
