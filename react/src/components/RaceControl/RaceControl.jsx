@@ -351,8 +351,7 @@ export default function RaceControl() {
 
             {/* Not mid-race: a race's cars are fixed once it's under way, so it can only be
                 fixed before the next one. */}
-            {(info.sessionInProgress || info.nextSessionAvailable)
-                && !['ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused'].includes(state)
+            {(info.sessionInProgress || info.nextSessionAvailable) && !lapdataRaceUnderWay
                 && (info.noCars ? (
                 <div className="rc-regen-banner">
                     <span>No cars set up — races won&apos;t record which car anyone drove. Add your cars first.</span>
