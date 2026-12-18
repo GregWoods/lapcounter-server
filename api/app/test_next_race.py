@@ -323,6 +323,16 @@ def test_whole_race_assignment_beats_lane_by_lane(test_lanes, test_drivers):
         assert lane_of(result, y.id) == 1
 
 
+def test_last_lane_now_turned_off_is_harmless(test_lanes, test_drivers):
+    """A driver whose last lane is now off just gets their least-used enabled lane."""
+    lanes = only_lanes(test_lanes, 1, 2)
+    d = test_drivers[0]
+    d.last_lane = 4
+    d.session_lane1_count, d.session_lane2_count = 1, 0
+    for _ in range(20):
+        assert lane_of(assign_drivers_to_lanes([d], lanes), d.id) == 2
+
+
 def test_session_counts_come_before_meeting_counts(test_lanes, test_drivers):
     """The session's lane use decides (that's the car this session); the meeting's only
     breaks a tie."""

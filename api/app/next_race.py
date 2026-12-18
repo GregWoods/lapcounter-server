@@ -50,7 +50,10 @@ def get_drivers_for_next_race_sql(dbsession, race_session_id: int):
                    JOIN sessions ls ON ls.id = lr.session_id
                   WHERE ldr.driver_id = d.id
                     AND ls.meeting_id = (SELECT meeting_id FROM sessions WHERE id = :session_id)
-                  ORDER BY lr.started_at DESC NULLS LAST, lr.id DESC
+                  -- Not started_at: a race finished by the /finish repair tool has none.
+                  -- Ids follow running order (queues are built in order; only NotStarted
+                  -- races are ever deleted).
+                  ORDER BY lr.id DESC
                   LIMIT 1) as last_lane,
                 RANDOM() as random_value
             FROM
@@ -123,10 +126,15 @@ def best_lane_order(drivers, lanes):
     """
     lane_numbers = [lane.lane_number for lane in lanes]
     random.shuffle(lane_numbers)
+    # Each driver's cost on each lane, worked out once rather than per permutation: a
+    # session start plans every race this way, on a Pi.
+    cost = [{n: lane_cost(d, n) for n in lane_numbers} for d in drivers]
     best, best_cost = [], None
     for order in permutations(lane_numbers, len(drivers)):
-        costs = [lane_cost(d, n) for d, n in zip(drivers, order)]
-        total = tuple(sum(c[i] for c in costs) for i in range(3))
+        total = (0, 0, 0)
+        for i, n in enumerate(order):
+            c = cost[i][n]
+            total = (total[0] + c[0], total[1] + c[1], total[2] + c[2])
         if best_cost is None or total < best_cost:
             best, best_cost = list(order), total
     return best
@@ -674,7 +682,8 @@ def add_driver_to_pending_lineup(dbsession, pending_race, driver_id: int):
     driver_data = next((d for d in all_drivers if d.id == driver_id), None)
     if not driver_data:
         raise HTTPException(status_code=404, detail="Driver not found")
-    best_lane = min(free_lanes, key=lambda l: lane_cost(driver_data, l.lane_number))
+    stats = lane_stats_with_running_race(dbsession, pending_race.session_id, [driver_data])[driver_id]
+    best_lane = min(free_lanes, key=lambda l: lane_cost(stats, l.lane_number))
     race_session = dbsession.get(RaceSession, pending_race.session_id)
     car_id = get_car_id_for_lane(dbsession, best_lane.lane_number, race_session)
     dbsession.add(DriverRace(
@@ -802,11 +811,11 @@ def set_lane_enabled(dbsession, lane_number: int, enabled: bool):
                       and (quota is None or d.completed_races < quota)]
         # The queue's next driver (fewest races); among those level with them, the one
         # this lane suits best (#144).
-        next_driver = min(
-            (d for d in candidates if d.completed_races == candidates[0].completed_races),
-            key=lambda d: lane_cost(d, lane_number),
-            default=None,
-        ) if candidates else None
+        next_driver = None
+        if candidates:
+            level = [d for d in candidates if d.completed_races == candidates[0].completed_races]
+            stats = lane_stats_with_running_race(dbsession, pending_race.session_id, level)
+            next_driver = min(level, key=lambda d: lane_cost(stats[d.id], lane_number))
 
         if next_driver:
             car_id = get_car_id_for_lane(dbsession, lane_number, race_session)
@@ -977,6 +986,16 @@ def count_running_race(drivers, running_lineup):
         if d is not None:
             record_race_on_lane(d, lane)
     return work
+
+
+def lane_stats_with_running_race(dbsession, session_id, drivers):
+    """``{driver_id: copy}`` of ``drivers`` with the Running race counted, for ``lane_cost``.
+
+    The SQL counts Finished races only, so a driver on track now would otherwise look free
+    to get the same lane again in the next race. Only for lane costs: which drivers race
+    next still follows the SQL's race counts.
+    """
+    return {d.id: d for d in count_running_race(drivers, running_race_lineup(dbsession, session_id))}
 
 
 def running_race_lineup(dbsession, session_id):
