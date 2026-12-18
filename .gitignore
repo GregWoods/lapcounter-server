@@ -28,3 +28,6 @@ lapcounter-server-tasks.md
 # Broker persistence (persist-sqlite plugin, #76) and logs
 mosquitto/data/
 mosquitto/log/
+
+# Car photos uploaded through the Cars page in dev (#147); the built-in ones are tracked.
+api/app/media/cars/car-*

@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlmodel import Field, Session, SQLModel, create_engine, func, select
 from typing import Annotated, Optional
 from datetime import datetime, timezone
-from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from settings import Settings
@@ -20,6 +20,7 @@ from next_race import _build_race_setup, get_drivers_for_next_race_sql, assign_d
 from next_race import set_session_lane_car, session_lane_cars
 from points import session_points_rows
 import app_settings
+import cars as cars_module
 import race_lifecycle
 import race_state_subscriber
 
@@ -91,16 +92,188 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+GENERIC_CAR_PICTURE = 'GT_AA_Generic.jpg'
+
+
+def car_picture_url(request: Request, picture: Optional[str]) -> str:
+    # From the request, not a configured address: the browser must fetch these images from
+    # the same host it reached the API on. A car with no photo shows the generic one.
+    base = f"{str(request.base_url).rstrip('/')}/{settings.CARS_MEDIA_FOLDER}"
+    return f"{base}/{picture or GENERIC_CAR_PICTURE}"
+
+
 @app.get("/api/cars")
 def get_cars(dbsession: SessionDep, request: Request):
-    # From the request, not a configured address: the browser must fetch these images from
-    # the same host it reached the API on.
-    car_pic_base_url = f"{str(request.base_url).rstrip('/')}/{settings.CARS_MEDIA_FOLDER}"
-    cars = dbsession.exec(select(Car)).all()
+    """The cars a picker offers (RaceControl's Edit Cars, NextRace): every car not retired,
+    photo or not. Cars without a photo used to be left out, so a car added without one
+    could never be put on a lane."""
+    cars = dbsession.exec(select(Car).where(Car.retired == False).order_by(Car.name)).all()  # noqa: E712
     return [
-        {"id": c.id, "name": c.name, "picture": c.picture, "url": f"{car_pic_base_url}/{c.picture}"}
-        for c in cars if c.picture
+        {"id": c.id, "name": c.name, "picture": c.picture, "url": car_picture_url(request, c.picture)}
+        for c in cars
     ]
+
+
+# ── The Cars page (#147) ──────────────────────────────────────────────
+
+class CarIn(BaseModel):
+    """A car as the Cars page edits it. Every field optional, so PATCH sends only changes."""
+    name: Optional[str] = None
+    car_model_id: Optional[int] = None
+    tyre_id: Optional[int] = None
+    magnet: Optional[bool] = None
+    weight_added: Optional[float] = None
+    modifications_notes: Optional[str] = None
+    chip_hardware_id: Optional[int] = None
+    chip_firmware_id: Optional[int] = None
+    rfid: Optional[str] = None
+    retired: Optional[bool] = None
+
+
+def _car_out(car: Car, request: Request, uses: dict) -> dict:
+    return {
+        **car.model_dump(),
+        "weight_added": float(car.weight_added or 0),
+        "url": car_picture_url(request, car.picture),
+        "has_photo": bool(car.picture),
+        # Why it can't be deleted (empty = it can); the page offers Retire instead.
+        "delete_blockers": cars_module.delete_blockers(*uses.get(car.id, (0, 0, 0))),
+    }
+
+
+def _car_uses(dbsession, car_ids=None) -> dict:
+    """car_id -> (races, sessions with it on a lane, meetings listing it)."""
+    def counts(column):
+        q = select(column, func.count()).group_by(column)
+        if car_ids is not None:
+            q = q.where(column.in_(car_ids))
+        return dict(dbsession.exec(q).all())
+    races = counts(DriverRace.car_id)
+    sessions = counts(SessionCar.car_id)
+    meetings = counts(MeetingCar.car_id)
+    ids = set(races) | set(sessions) | set(meetings)
+    return {i: (races.get(i, 0), sessions.get(i, 0), meetings.get(i, 0)) for i in ids if i is not None}
+
+
+def _get_car_or_404(dbsession, car_id: int) -> Car:
+    car = dbsession.get(Car, car_id)
+    if not car:
+        raise HTTPException(status_code=404, detail="Car not found")
+    return car
+
+
+@app.get("/cars")
+def list_cars(dbsession: SessionDep, request: Request):
+    """Every car, retired ones included (the Cars page shows them apart)."""
+    cars = dbsession.exec(select(Car).order_by(Car.retired, Car.name)).all()
+    uses = _car_uses(dbsession)
+    return [_car_out(c, request, uses) for c in cars]
+
+
+@app.get("/cars/options")
+def car_options(dbsession: SessionDep):
+    """The lists the car form chooses from: models (with make and category), tyres and chips.
+    These are reference data (migration 002)."""
+    makes = {m.id: m.name for m in dbsession.exec(select(CarManufacturer)).all()}
+    categories = {c.id: c.name for c in dbsession.exec(select(CarCategory)).all()}
+    return {
+        "models": [
+            {"id": m.id, "name": m.name, "make": makes.get(m.manufacturer_id),
+             "category": categories.get(m.car_category_id)}
+            for m in dbsession.exec(select(CarModel).order_by(CarModel.name)).all()
+        ],
+        "tyres": [
+            {"id": t.id, "name": " ".join(p for p in (t.brand, (t.compound or '').strip(), t.size) if p)}
+            for t in dbsession.exec(select(CarTyre).order_by(CarTyre.id)).all()
+        ],
+        "chip_hardwares": [{"id": c.id, "name": c.name}
+                           for c in dbsession.exec(select(ChipHardware).order_by(ChipHardware.id)).all()],
+        "chip_firmwares": [{"id": c.id, "name": c.name}
+                           for c in dbsession.exec(select(ChipFirmware).order_by(ChipFirmware.id)).all()],
+    }
+
+
+@app.post("/cars", status_code=201)
+def create_car(car_in: CarIn, dbsession: SessionDep, request: Request):
+    fields = car_in.model_dump(exclude_none=True)
+    if not (fields.get("name") or "").strip():
+        raise HTTPException(status_code=422, detail="A car needs a name")
+    fields["name"] = fields["name"].strip()
+    car = Car(magnet=False, weight_added=0, **fields)
+    dbsession.add(car)
+    dbsession.commit()
+    dbsession.refresh(car)
+    return _car_out(car, request, {})
+
+
+@app.patch("/cars/{car_id}")
+def update_car(car_id: int, car_in: CarIn, dbsession: SessionDep, request: Request):
+    car = _get_car_or_404(dbsession, car_id)
+    # exclude_unset, not exclude_none: the form clears an optional field (no tyre) with null.
+    fields = car_in.model_dump(exclude_unset=True)
+    if "name" in fields:
+        if not (fields["name"] or "").strip():
+            raise HTTPException(status_code=422, detail="A car needs a name")
+        fields["name"] = fields["name"].strip()
+    for required in ("magnet", "weight_added", "retired"):
+        if required in fields and fields[required] is None:
+            del fields[required]
+    for key, value in fields.items():
+        setattr(car, key, value)
+    dbsession.add(car)
+    dbsession.commit()
+    dbsession.refresh(car)
+    return _car_out(car, request, _car_uses(dbsession, [car.id]))
+
+
+@app.delete("/cars/{car_id}", status_code=204)
+def delete_car(car_id: int, dbsession: SessionDep):
+    """Only a car nothing refers to: one that has raced is retired instead, so its races
+    keep their car."""
+    car = _get_car_or_404(dbsession, car_id)
+    blockers = cars_module.delete_blockers(*_car_uses(dbsession, [car.id]).get(car.id, (0, 0, 0)))
+    if blockers:
+        raise HTTPException(status_code=409, detail=f"Can't delete {car.name}: {'; '.join(blockers)}. Retire it instead.")
+    picture = car.picture
+    dbsession.delete(car)
+    dbsession.commit()
+    _remove_uploaded_photo(picture)
+
+
+def _remove_uploaded_photo(picture):
+    # Built-in pictures are never deleted (other cars may use them); see cars.is_uploaded_photo.
+    if cars_module.is_uploaded_photo(picture):
+        try:
+            os.remove(os.path.join(settings.CARS_MEDIA_FOLDER, picture))
+        except FileNotFoundError:
+            pass
+
+
+@app.put("/cars/{car_id}/photo")
+async def upload_car_photo(car_id: int, photo: UploadFile, dbsession: SessionDep, request: Request):
+    """Replace a car's photo. Saved under a new name in CARS_MEDIA_FOLDER, which on the Pi is
+    the car_images volume, so it survives image updates; a replaced upload is deleted."""
+    car = _get_car_or_404(dbsession, car_id)
+    try:
+        filename = cars_module.photo_filename(car.id, photo.content_type)
+    except ValueError as e:
+        raise HTTPException(status_code=415, detail=str(e))
+    data = await photo.read(cars_module.MAX_PHOTO_BYTES + 1)
+    if len(data) > cars_module.MAX_PHOTO_BYTES:
+        raise HTTPException(status_code=413, detail="Photo is too large (10 MB at most)")
+    if not data:
+        raise HTTPException(status_code=422, detail="The photo is empty")
+    os.makedirs(settings.CARS_MEDIA_FOLDER, exist_ok=True)
+    with open(os.path.join(settings.CARS_MEDIA_FOLDER, filename), 'wb') as f:
+        f.write(data)
+    old = car.picture
+    car.picture = filename
+    dbsession.add(car)
+    dbsession.commit()
+    dbsession.refresh(car)
+    if old != filename:
+        _remove_uploaded_photo(old)
+    return _car_out(car, request, _car_uses(dbsession, [car.id]))
 
 
 @app.get("/meetings")

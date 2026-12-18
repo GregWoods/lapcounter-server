@@ -6,6 +6,7 @@ import Register from './components/Register/Register.jsx'
 import Meetings from './components/Admin/Meetings.jsx'
 import Sessions from './components/Admin/Sessions.jsx'
 import Drivers from './components/Drivers/Drivers.jsx'
+import Cars from './components/Cars/Cars.jsx'
 import RaceControl from './components/RaceControl/RaceControl.jsx'
 import MeetingLayout from './components/Meeting/MeetingLayout.jsx'
 import MeetingHome from './components/Meeting/MeetingHome.jsx'
@@ -185,6 +186,25 @@ const router = createBrowserRouter([
                 return res.json();
             } catch {
                 return [];
+            }
+        },
+    },
+    {
+        path: "cars",
+        element: <RequireAdmin><Cars /></RequireAdmin>,
+        loader: async () => {
+            const empty = { models: [], tyres: [], chip_hardwares: [], chip_firmwares: [] };
+            try {
+                const [carsRes, optionsRes] = await Promise.all([
+                    fetch(`${API_URL}/cars`),
+                    fetch(`${API_URL}/cars/options`),
+                ]);
+                return {
+                    cars: carsRes.ok ? await carsRes.json() : [],
+                    options: optionsRes.ok ? await optionsRes.json() : empty,
+                };
+            } catch {
+                return { cars: [], options: empty };
             }
         },
     },

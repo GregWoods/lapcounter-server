@@ -59,6 +59,7 @@ class Car(SQLModel, table=True):
     chip_firmware_id: Optional[int] = Field(default=None, foreign_key="chip_firmwares.id")
     picture: Optional[str]
     rfid: Optional[str]
+    retired: bool = Field(default=False)  # out of use: kept for history, hidden from car pickers (migration 013, #147)
 
 
 class Driver(SQLModel, table=True):

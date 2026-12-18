@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { useLoaderData, Link } from 'react-router-dom';
-import { LogOut, Settings, Users } from 'lucide-react';
+import { Car, LogOut, Settings, Users } from 'lucide-react';
 import { useAdminAuth } from '../../contexts/adminAuth';
 import MqttSubscriber from '../MqttSubscriber.jsx';
 import MeetingForm from './MeetingForm.jsx';
@@ -101,6 +101,9 @@ const Meetings = () => {
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                     <Link to="/drivers" className="admin-btn-ghost admin-btn-sm" style={{ textDecoration: 'none' }} title="All drivers">
                         <Users size={16} /> Drivers
+                    </Link>
+                    <Link to="/cars" className="admin-btn-ghost admin-btn-sm" style={{ textDecoration: 'none' }} title="All cars">
+                        <Car size={16} /> Cars
                     </Link>
                     <Link to="/settings" className="admin-btn-ghost admin-btn-sm" style={{ textDecoration: 'none' }} title="Settings">
                         <Settings size={16} /> Settings

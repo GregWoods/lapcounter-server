@@ -1,0 +1,86 @@
+.cars-row {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
+.cars-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+}
+
+.cars-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.cars-confirm {
+    color: #888;
+    font-size: 0.85rem;
+    align-self: center;
+}
+
+.cars-photo {
+    flex: 0 0 auto;
+}
+
+.cars-photo-button {
+    position: relative;
+    display: block;
+    width: 160px;
+    aspect-ratio: 16 / 10;
+    padding: 0;
+    border: 1px solid #2e2e2e;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #000;
+    cursor: pointer;
+}
+
+.cars-photo-button img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.cars-photo-overlay {
+    position: absolute;
+    inset: auto 0 0 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 4px 0;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    font-size: 0.8rem;
+}
+
+.cars-photo-error {
+    max-width: 160px;
+    margin: 6px 0 0;
+}
+
+.cars-card--retired {
+    opacity: 0.6;
+}
+
+.cars-retired-title {
+    margin-top: 32px;
+}
+
+@media (max-width: 600px) {
+    .cars-row {
+        flex-wrap: wrap;
+    }
+
+    .cars-photo-button {
+        width: 120px;
+    }
+}
