@@ -120,6 +120,12 @@
     padding: 0.7em;
 }
 
+/* A banner action that goes to another page (the Cars page), styled as its button. */
+.rc-btn--link {
+    text-decoration: none;
+    text-align: center;
+}
+
 /* ── Action buttons ──────────────────────────────────────────────── */
 
 .rc-actions {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowLeft, X } from 'lucide-react';
 import { API_URL } from '../../endpoints.js';
 import { onCarImgError } from './carImages.js';
@@ -18,12 +19,14 @@ const LIGHT_LANE_COLORS = new Set(['yellow', 'orange', 'white']);
 // car can race on two IDs, so it shouldn't happen by accident.
 export default function CarPicker({ lane, laneColor, currentCarId, onPick, onBack, onClose }) {
     const [cars, setCars] = useState([]);
+    const [loaded, setLoaded] = useState(false);
     const [otherLanes, setOtherLanes] = useState([]);
 
     useEffect(() => {
         fetch(`${API_URL}/api/cars`)
             .then(res => res.ok ? res.json() : [])
-            .then(setCars, () => setCars([]));
+            .then(setCars, () => setCars([]))
+            .finally(() => setLoaded(true));
         // Disabled lanes are left out: a car on an ID that isn't racing is free to move.
         fetch(`${API_URL}/sessions/active/cars`)
             .then(res => res.ok ? res.json() : { lanes: [] })
@@ -66,6 +69,11 @@ export default function CarPicker({ lane, laneColor, currentCarId, onPick, onBac
                 </h2>
                 <button className="carpicker-icon" onClick={onClose} aria-label="Close"><X /></button>
             </header>
+            {loaded && cars.length === 0 && (
+                <p className="carpicker-empty">
+                    No cars yet. Add them on the <Link to="/cars">Cars page</Link>.
+                </p>
+            )}
             <div className="carpicker-grid">
                 {cars.map((car) => {
                     const mark = marking(car);

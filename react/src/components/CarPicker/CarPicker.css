@@ -64,6 +64,17 @@
 
 .carpicker-icon svg { width: 1.4em; height: 1.4em; }
 
+.carpicker-empty {
+    color: #ccc;
+    text-align: center;
+    font-size: 1.1em;
+    margin: 2em 0;
+}
+
+.carpicker-empty a {
+    color: #6cb4ff;
+}
+
 .carpicker-grid {
     flex: 1;
     min-height: 0;

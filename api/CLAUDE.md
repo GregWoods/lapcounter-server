@@ -128,8 +128,15 @@ All models use SQLModel (SQLAlchemy + Pydantic). No SQLModel relationships are d
 - `DELETE /drivers/{id}` — delete driver
 - `GET /drivers/nextrace/` — calculates lane assignments for the next race
 
+**Cars (#147, the Cars page):**
+- `GET /api/cars` — what car pickers offer: every car not retired, with its picture URL (the generic one if it has no photo)
+- `GET /cars` — every car, retired included, with `url`, `has_photo` and `delete_blockers` (why it can't be deleted; empty = it can)
+- `GET /cars/options` — models (with make/category), tyres and chips for the car form
+- `POST /cars`, `PATCH /cars/{id}` — create / edit (`retired` too)
+- `DELETE /cars/{id}` — only a car nothing refers to (409 otherwise: retire it)
+- `PUT /cars/{id}/photo` — multipart `photo` (JPEG/PNG/WebP, ≤10 MB), saved under a new `car-<id>-<hex>` name; the replaced upload is deleted, built-in pictures never are (`cars.py`)
+
 **Other:**
-- `GET /api/cars` — list car image URLs from the filesystem
 - `GET /verify-db`, `/import-check`, `/minimal-debug`, `/meetings-schema` — diagnostic endpoints
 
 All DB-accessing endpoints use `SessionDep` (FastAPI dependency injection via `Annotated[Session, Depends(get_session)]`).

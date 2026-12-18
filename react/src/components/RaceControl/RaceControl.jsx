@@ -44,6 +44,7 @@ export default function RaceControl() {
         sessionInProgress: false, nextSessionAvailable: false, activeSessionId: null,
         needsRegen: false, missingDrivers: [], sitOutCandidates: [],
         runningRaceId: null, runningRaceNumber: null,
+        noCars: false, lanesWithoutCar: [],
     });
     const clientRef = useRef(null);
     const [editingCars, setEditingCars] = useState(false);
@@ -53,16 +54,23 @@ export default function RaceControl() {
     // on pending just means no session is in progress, not that one should be created.
     const loadInfo = useCallback(async () => {
         try {
-            const [pendingRes, meetingRes, regenRes, runningRes] = await Promise.all([
+            const [pendingRes, meetingRes, regenRes, runningRes, laneCarsRes, carsRes] = await Promise.all([
                 fetch(`${API_URL}/races/pending/`),
                 fetch(`${API_URL}/meetings/active`),
                 fetch(`${API_URL}/sessions/active/regen-status`),
                 fetch(`${API_URL}/races/running/`),
+                fetch(`${API_URL}/sessions/active/cars`),
+                fetch(`${API_URL}/api/cars`),
             ]);
             const pending = pendingRes.ok ? await pendingRes.json() : null;
             const meeting = meetingRes.ok ? await meetingRes.json() : null;
             const regen = regenRes.ok ? await regenRes.json() : null;
             const running = runningRes.ok ? await runningRes.json() : null;
+            // Cars not set up (#147): a lane racing with no car records no car for any of
+            // its races, and every screen shows the generic picture.
+            const laneCars = laneCarsRes.ok ? (await laneCarsRes.json()).lanes : [];
+            const noCars = carsRes.ok && (await carsRes.json()).length === 0;
+            const lanesWithoutCar = laneCars.filter(l => l.lane_enabled && l.car_id == null).map(l => l.lane);
 
             let targetLaps = 20;
             let sessionInProgress = false, nextSessionAvailable = false, activeSessionId = null;
@@ -107,6 +115,7 @@ export default function RaceControl() {
                 sitOutCandidates: regen?.sit_out_candidates ?? [],
                 runningRaceId: running?.race_id ?? null,
                 runningRaceNumber: running?.race_number ?? null,
+                noCars, lanesWithoutCar,
             });
         } catch {
             /* leave previous info in place */
@@ -349,6 +358,24 @@ export default function RaceControl() {
                 </div>
             )}
 
+            {/* Not mid-race: a race's cars are fixed once it's under way, so it can only be
+                fixed before the next one. */}
+            {(info.sessionInProgress || info.nextSessionAvailable) && !lapdataRaceUnderWay
+                && (info.noCars ? (
+                <div className="rc-regen-banner">
+                    <span>No cars set up — races won&apos;t record which car anyone drove. Add your cars first.</span>
+                    <Link to="/cars" className="rc-btn rc-btn--regen rc-btn--link">Cars</Link>
+                </div>
+            ) : info.lanesWithoutCar.length > 0 && (
+                <div className="rc-regen-banner">
+                    <span>
+                        Lane{info.lanesWithoutCar.length === 1 ? '' : 's'} {info.lanesWithoutCar.join(', ')}
+                        {' '}{info.lanesWithoutCar.length === 1 ? 'has' : 'have'} no car.
+                    </span>
+                    <button className="rc-btn rc-btn--regen" onClick={() => setEditingCars(true)}>Edit Cars</button>
+                </div>
+            ))}
+
             {info.needsRegen && !restarting && (
                 <div className="rc-regen-banner">
                     <span>
@@ -528,7 +555,7 @@ export default function RaceControl() {
             )}
 
             {editingCars && (
-                <EditCarsModal onClose={closeEditCars} onChanged={() => publish('reload_lineup')} />
+                <EditCarsModal onClose={closeEditCars} onChanged={() => { publish('reload_lineup'); loadInfo(); }} />
             )}
         </div>
     );
