@@ -3,6 +3,15 @@ from decimal import Decimal
 from datetime import date, datetime, time
 from sqlmodel import Field, SQLModel, create_engine, UniqueConstraint
 
+# The driver half of a DriverWithLane, copied when a driver is put on a lane slot.
+DRIVER_ATTRS = (
+    'id', 'driver_name', 'completed_races', 'sit_out_next_race', 'disqualified',
+    *(f'lane{n}_count' for n in range(1, 7)),
+    *(f'session_lane{n}_count' for n in range(1, 7)),
+    'last_lane', 'random_value',
+)
+
+
 class DriverWithLane(SQLModel):
     id: int = 0
     driver_name: str = ""
@@ -15,6 +24,16 @@ class DriverWithLane(SQLModel):
     lane4_count: int = 0
     lane5_count: int = 0
     lane6_count: int = 0
+    # The same counts over this session's races only (#144). A session can put different
+    # cars on the lanes, so these are what a driver notices: "same car again".
+    session_lane1_count: int = 0
+    session_lane2_count: int = 0
+    session_lane3_count: int = 0
+    session_lane4_count: int = 0
+    session_lane5_count: int = 0
+    session_lane6_count: int = 0
+    # Lane in the driver's most recent race of this meeting; None if they haven't raced.
+    last_lane: Optional[int] = None
     random_value: float = 0.0
     lane_number: int = 0
     lane_color: str = ""
@@ -34,14 +53,7 @@ class DriverWithLane(SQLModel):
         driver_with_lane = cls()
 
         if driver is not None:
-            driver_attrs = [
-                'id', 'driver_name', 'completed_races',
-                'sit_out_next_race', 'disqualified', 'lane1_count', 'lane2_count',
-                'lane3_count', 'lane4_count', 'lane5_count', 'lane6_count',
-                'random_value'
-            ]
-            for attr in driver_attrs:
-                setattr(driver_with_lane, attr, getattr(driver, attr))
+            driver_with_lane.add_driver_to_lane(driver)
 
         if lane is not None:
             driver_with_lane.lane_number = lane.lane_number
@@ -66,13 +78,7 @@ class DriverWithLane(SQLModel):
     
 
     def add_driver_to_lane(self, driver):
-        driver_attrs = [
-            'id', 'driver_name', 'completed_races',
-            'sit_out_next_race', 'disqualified', 'lane1_count', 'lane2_count',
-            'lane3_count', 'lane4_count', 'lane5_count', 'lane6_count',
-            'random_value'
-        ]
-        for attr in driver_attrs:
+        for attr in DRIVER_ATTRS:
             setattr(self, attr, getattr(driver, attr))
 
 

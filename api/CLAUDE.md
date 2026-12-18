@@ -141,7 +141,7 @@ Two functions:
 ### `get_drivers_for_next_race_sql(session)`
 Raw SQL query that aggregates per-driver stats:
 - Joins `drivers` → `meeting_drivers` → `driver_races` → `races` (only Finished races)
-- Counts total completed races and per-lane counts (lane1_count through lane6_count)
+- Counts completed races (this session), per-lane counts over the meeting (`lane1_count`..`lane6_count`) and over this session (`session_lane1_count`..`session_lane6_count`), and `last_lane`, the lane of the driver's most recent Finished race in the meeting
 - Adds `RANDOM()` column for tie-breaking
 - Orders by: sit_out_next_race ASC, completed_races ASC, random ASC
 - Returns list of `DriverWithLane` objects
@@ -151,7 +151,7 @@ Pure logic function (no DB, fully unit-testable):
 1. Re-sorts drivers by (sit_out_next_race, completed_races, random_value) — needed for unit tests which don't go through SQL
 2. Filters out drivers with `sit_out_next_race=True`
 3. Takes top N available drivers where N = min(enabled lanes, available drivers)
-4. Shuffles lane slots randomly, then assigns each driver to the lane they've used least (`lane{N}_count` attribute)
+4. Tries every assignment of those drivers to the enabled lanes (`best_lane_order()`; lanes shuffled first so ties fall randomly) and keeps the one with the lowest summed `lane_cost()`: not the driver's `last_lane`, then fewest `session_lane{N}_count`, then fewest `lane{N}_count` (#144). `build_session_schedule()` and `count_running_race()` update all of these in memory via `record_race_on_lane()`
 5. Re-sorts by lane number
 6. Returns `NextRaceSetup(lane_assignments=[6 slots], other_drivers=[remaining])`
 
@@ -160,7 +160,7 @@ Empty lanes get a blank `DriverWithLane` with `id=0`.
 ## Response Models (`responsemodel.py`)
 
 ### `DriverWithLane`
-Flat model combining driver stats with lane info. Not a DB table — used only for API responses and internal logic. Key fields: `id`, `driver_name`, `completed_races`, `sit_out_next_race`, `lane1_count`..`lane6_count`, `random_value`, `lane_number`, `lane_color`, `lane_enabled`.
+Flat model combining driver stats with lane info. Not a DB table — used only for API responses and internal logic. Key fields: `id`, `driver_name`, `completed_races`, `sit_out_next_race`, `lane1_count`..`lane6_count`, `session_lane1_count`..`session_lane6_count`, `last_lane`, `random_value`, `lane_number`, `lane_color`, `lane_enabled`.
 
 Factory methods:
 - `DriverWithLane.create(driver=..., lane=...)` — compose from a driver and/or lane
