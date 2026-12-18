@@ -235,7 +235,6 @@ export default function RaceControl() {
 
     const nextRace = () => { publish('prepare', { race_id: info.pendingRaceId }); setTimeout(loadInfo, 300); };
     const startRace = () => publish('arm', { race_id: raceId, target_laps: info.targetLaps });
-    const endRace = () => publish('end');
     const yellowFlag = () => publish('yellow');
     const resumeRace = () => publish('resume');
     // Restart Race (#124), behind a confirmation: lapdata abandons the race (or, during the
@@ -243,6 +242,16 @@ export default function RaceControl() {
     const [confirmingRestart, setConfirmingRestart] = useState(false);
     const canRestart = ['ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused'].includes(state);
     const restartRace = () => { publish('restart', { race_id: raceId }); setConfirmingRestart(false); };
+    // End Race, behind a confirmation: the buttons move when the state changes (a Dash Window
+    // expiring puts End Race where another button was), and a Finished race can't be resumed.
+    // Holds the race being asked about, so the question goes away if that race ends by itself
+    // and can never end the next one. `source` is for lapdata's log.
+    const [confirmingEndId, setConfirmingEndId] = useState(null);
+    const confirmingEnd = canRestart && confirmingEndId != null && confirmingEndId === raceId;
+    // Forget the question once it stops applying, or it would pop back up by itself if the
+    // same race became under way again (an aborted start re-armed, a recovered race).
+    useEffect(() => { if (!confirmingEnd) setConfirmingEndId(null); }, [confirmingEnd]);
+    const endRace = () => { publish('end', { source: 'racecontrol' }); setConfirmingEndId(null); };
     const restartButton = canRestart && (
         <button className="rc-btn rc-btn--ghost" onClick={() => setConfirmingRestart(true)}>
             <RotateCcw size={24} /> Restart Race
@@ -252,7 +261,7 @@ export default function RaceControl() {
     // Close a race lapdata has lost, through lapdata like any other End: it comes back as a
     // Finished race_state for that race, which refreshes this page, and Next Race stages
     // whatever is next as usual.
-    const endOrphanedRace = () => publish('end', { race_id: orphanedRaceId });
+    const endOrphanedRace = () => publish('end', { race_id: orphanedRaceId, source: 'racecontrol' });
 
     // Stable, since EditCarsModal re-binds its Escape handler whenever it changes.
     const closeEditCars = useCallback(() => setEditingCars(false), []);
@@ -381,7 +390,7 @@ export default function RaceControl() {
                             </button>
                         )}
                         {safetyCarButton}
-                        <button className="rc-btn rc-btn--end" onClick={endRace}>
+                        <button className="rc-btn rc-btn--end" onClick={() => setConfirmingEndId(raceId)}>
                             <ChequeredFlagIcon /> End Race
                         </button>
                         {restartButton}
@@ -397,7 +406,7 @@ export default function RaceControl() {
                             <Play size={32} /> Resume Now
                         </button>
                         {safetyCarButton}
-                        <button className="rc-btn rc-btn--end" onClick={endRace}>
+                        <button className="rc-btn rc-btn--end" onClick={() => setConfirmingEndId(raceId)}>
                             <ChequeredFlagIcon /> End Race
                         </button>
                         {restartButton}
@@ -409,7 +418,7 @@ export default function RaceControl() {
                         <button className="rc-btn rc-btn--start" onClick={resumeRace}>
                             <Play size={32} /> Resume Race
                         </button>
-                        <button className="rc-btn rc-btn--end" onClick={endRace}>
+                        <button className="rc-btn rc-btn--end" onClick={() => setConfirmingEndId(raceId)}>
                             <ChequeredFlagIcon /> End Race
                         </button>
                         {restartButton}
@@ -490,6 +499,27 @@ export default function RaceControl() {
                                 <RotateCcw size={28} /> Restart Race
                             </button>
                             <button className="rc-btn rc-btn--ghost" onClick={() => setConfirmingRestart(false)}>
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {confirmingEnd && (
+                <div className="rc-modal">
+                    <div className="rc-confirm">
+                        <h2>End race {raceNumber}?</h2>
+                        <p>
+                            {state === 'ArmedForStart'
+                                ? 'The race hasn’t started: ending it now records every driver as a non-starter, and it can’t be run again. To start again instead, use Restart Race.'
+                                : 'The race finishes now, as it stands. It can’t be resumed.'}
+                        </p>
+                        <div className="rc-confirm-actions">
+                            <button className="rc-btn rc-btn--end" onClick={endRace}>
+                                <ChequeredFlagIcon /> End Race
+                            </button>
+                            <button className="rc-btn rc-btn--ghost" onClick={() => setConfirmingEndId(null)}>
                                 Cancel
                             </button>
                         </div>

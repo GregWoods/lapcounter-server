@@ -29,6 +29,9 @@ min_lap_time_s = float(os.getenv('MINIMUM_LAP_TIME', '2'))
 # /races/pending/ payload carries one — i.e. an API image older than the target_laps
 # field. The session's own end_condition_info is the real source.
 DEFAULT_TARGET_LAPS = 20
+# A race in one of these is under way: started, not yet finished. Same list as the API's
+# UNDER_WAY_STATES and BLE's RACING_STATES plus Paused.
+UNDER_WAY_STATES = ('ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused')
 light_interval = float(os.getenv('START_LIGHT_INTERVAL', '1.0'))
 lights_out_hold_min = float(os.getenv('LIGHTS_OUT_HOLD_MIN', '0.5'))
 lights_out_hold_max = float(os.getenv('LIGHTS_OUT_HOLD_MAX', '3.0'))
@@ -848,8 +851,11 @@ def handle_race_control(data: dict, arrival: float):
 
     elif command == 'end':
         race_id = data.get('race_id')
+        # A race only ever gets an `end` because somebody asked for it: target laps and time
+        # expiry finish it without one. Logged so "why did it stop?" can be answered later.
+        source = data.get('source') or 'unknown client'
         if race_id is not None and race_id != race.race_id:
-            _end_other_race(race_id)
+            _end_other_race(race_id, source)
             return
         if race.state == 'Abandoned':
             # Ending it would finish a race the API has already abandoned (it ignores that),
@@ -859,6 +865,14 @@ def handle_race_control(data: dict, arrival: float):
         _cancel_start_timers()
         _cancel_yellow_timers()
         _cancel_end_timer()
+        if race.state in UNDER_WAY_STATES:
+            laps = ', '.join(f"{d.driver_name} {d.laps_completed}" for d in race.drivers.values())
+            logger.warning(f"MANUAL RACE END: race {race.race_id}, from {source}, "
+                           f"while {race.state} (laps: {laps or 'no drivers'})")
+        else:
+            # Nothing under way (a second tab, or an end after the race finished on laps):
+            # not a manual end of anything, so not logged as one.
+            logger.info(f"end from {source} with race {race.race_id} {race.state}: nothing under way")
         race.end()
         publish_race_state()
 
@@ -921,7 +935,7 @@ def _stage_replacement():
         _replacement_fetch_running.release()
 
 
-def _end_other_race(race_id: int):
+def _end_other_race(race_id: int, source: str = 'unknown client'):
     """End a race the DB still holds Running but this process isn't running — RaceControl's
     End Race for a stuck race. Caller holds _race_lock. The race is loaded and published
     Finished like any other, so the API's race_state subscriber finishes it and runs the
@@ -930,7 +944,7 @@ def _end_other_race(race_id: int):
     Not over a race of our own that is under way: that one must keep its laps, and the
     subscriber already finishes the stuck race once it sees a different race under way."""
     global pending_race_cache
-    if race.state in ('ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused'):
+    if race.state in UNDER_WAY_STATES:
         logger.warning(f"end for race {race_id} ignored: race {race.race_id} is {race.state} "
                        f"(the stuck race is closed when this one is persisted)")
         return
@@ -949,6 +963,8 @@ def _end_other_race(race_id: int):
         _load_pending({'race_id': race_id, 'race_number': race_number, 'lane_assignments': []})
         logger.info(f"Ending stuck race {race_id} with no lineup")
     _cancel_end_timer()
+    # Logged only now, past the guards above: an end that was ignored never happened.
+    logger.warning(f"MANUAL RACE END: race {race_id}, which wasn't loaded here, from {source}")
     race.end()
     publish_race_state()
     # The stuck race replaced the staged queue head; the operator's Next Race stages it again.
