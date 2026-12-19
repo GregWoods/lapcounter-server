@@ -479,3 +479,13 @@ def test_restart_replacement_goes_ahead_of_same_numbered_queue():
 def test_new_race_without_number_goes_last():
     rows = [(5, 'NotStarted', 1, None, None), (6, 'NotStarted', None, None, None)]
     assert plan_race_numbers(rows) == {5: 1, 6: 2}
+
+
+def test_races_that_ran_keep_their_number_even_with_no_start_time():
+    # sample data, and a race ended during the start lights, have started_at NULL
+    rows = [(1, 'Finished', 1, None, None), (2, 'Finished', 2, None, None),
+            (3, 'Running', 3, _t(9), None), (4, 'NotStarted', 4, None, None)]
+    assert plan_race_numbers(rows) == {1: 1, 2: 2, 3: 3, 4: 4}
+    rows = [(1, 'Finished', 1, _t(8), None), (2, 'Finished', 2, _t(9), None),
+            (3, 'Finished', 3, None, None), (4, 'Running', 4, _t(10), None)]
+    assert plan_race_numbers(rows) == {1: 1, 2: 2, 3: 3, 4: 4}

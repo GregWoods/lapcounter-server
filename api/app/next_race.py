@@ -438,8 +438,10 @@ def load_pending_race(dbsession):
 
     # Stale race with no lineup (e.g. from sample data) — delete and recalculate
     if not has_lineup:
+        session_id = pending_race.session_id
         dbsession.delete(pending_race)
         dbsession.commit()
+        renumber_session_races(dbsession, session_id)
         return None
 
     return _build_race_setup(dbsession, pending_race)
@@ -911,13 +913,16 @@ def plan_race_numbers(rows):
     races that count, numbered 1, 2, 3... with no gaps or repeats. Abandoned races are
     left out: they keep their old number, and the unique index ignores them.
 
-    Order: races that have run (Finished/Running) by when they started; then the queue by
-    its existing (race_number, id), except that a restart's replacement (#124) goes ahead of
-    anything else with its number. A race with no number yet (just inserted) sorts last."""
+    Order: races that have run (Finished/Running) first, then the queue. Within each, the
+    existing number is the truth: a race that has run keeps its place (``started_at`` only
+    breaks a tie, and can be NULL for a race ended during the start lights or loaded from
+    sample data), and in the queue a restart's replacement (#124) goes ahead of anything
+    else with its number. A race with no number yet (just inserted) sorts last."""
     INF = float('inf')
     ran = [r for r in rows if r[1] in ('Finished', 'Running')]
     queued = [r for r in rows if r[1] == 'NotStarted']
-    ran.sort(key=lambda r: (r[3] is None, r[3].timestamp() if r[3] else 0, r[2] if r[2] is not None else INF, r[0]))
+    ran.sort(key=lambda r: (r[2] if r[2] is not None else INF, r[3] is None,
+                            r[3].timestamp() if r[3] else 0, r[0]))
     queued.sort(key=lambda r: (r[2] if r[2] is not None else INF, r[4] is None, r[0]))
     return {r[0]: n for n, r in enumerate(ran + queued, start=1)}
 
@@ -940,16 +945,6 @@ def renumber_session_races(dbsession, session_id):
         r.race_number = plan[r.id]
         dbsession.add(r)
     dbsession.commit()
-
-def save_pending_race(dbsession, setup, race_session):
-    """Persist a freshly calculated lineup as a NotStarted Race + DriverRace records."""
-    lane_to_car = _lane_to_car_map(dbsession, race_session)
-    _persist_race(dbsession, setup, race_session, None, lane_to_car)
-    renumber_session_races(dbsession, race_session.id)
-    # Reload from DB so the response includes everything load_pending_race adds
-    # (car pictures, meeting display names), not just the in-memory lineup.
-    return load_pending_race(dbsession)
-
 
 def keep_queued_lanes(setup, old_lanes, avoid=None):
     """Let each driver keep the lane they already had in this queue position (#142).

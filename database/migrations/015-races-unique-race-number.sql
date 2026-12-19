@@ -2,15 +2,15 @@
 -- races independently and the Pi had two "Race 2"s and no Race 1.
 --
 -- First renumber what is there, in the same order next_race.plan_race_numbers() uses
--- (races that ran by start time, then the queue by number, a restart's replacement first),
--- then enforce it. Abandoned races (#124) keep their old number and are left out of both:
+-- (races that ran, then the queue, each by its existing number; start time and a restart's
+-- replacement only break ties), then enforce it. Abandoned races (#124) keep their old number and are left out of both:
 -- their replacement deliberately reuses it.
 
 WITH ordered AS (
     SELECT id,
            row_number() OVER (
                PARTITION BY session_id
-               ORDER BY (state = 'NotStarted'), started_at NULLS LAST, race_number NULLS LAST,
+               ORDER BY (state = 'NotStarted'), race_number NULLS LAST, started_at NULLS LAST,
                         (replaces_race_id IS NULL), id
            ) AS n
     FROM races
