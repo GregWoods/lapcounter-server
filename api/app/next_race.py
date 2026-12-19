@@ -1110,9 +1110,7 @@ def build_session_schedule(race_session, drivers, lanes, previous_lanes=()):
 
 def save_session_schedule(dbsession, schedule, race_session):
     """Persist a list of NextRaceSetup as consecutively-numbered NotStarted races,
-    appended after any existing finished/running/queued races. Returns the count.
-    ``previous_lanes`` (see queued_lanes) keeps drivers on the lanes they already had at the
-    same position in a queue being rebuilt."""
+    appended after any existing finished/running/queued races. Returns the count."""
     lane_to_car = _lane_to_car_map(dbsession, race_session)
     for setup in schedule:
         _persist_race(dbsession, setup, race_session, None, lane_to_car)
