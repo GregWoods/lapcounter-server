@@ -643,7 +643,7 @@
 .roster-bar { display: flex; align-items: center; gap: 12px; }
 .roster-summary { flex: 1; color: #bbb; }
 .roster-scroll { flex: 1; overflow-y: auto; min-height: 0; padding-top: 8px; }
-.roster-heading { color: #888; margin: 16px 0 6px; font-size: 0.9em; text-transform: uppercase; }
+.roster-heading { display: flex; justify-content: space-between; align-items: center; color: #888; margin: 16px 0 6px; font-size: 0.9em; text-transform: uppercase; }
 .roster-row {
     display: flex; justify-content: space-between; align-items: center; width: 100%;
     padding: 12px 14px; margin-bottom: 4px; background: #1b1b1b; color: #eee;

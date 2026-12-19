@@ -46,6 +46,7 @@ const Roster = () => {
         setSet(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
     };
     const pending = toRemove.size + toAdd.size;
+    const stageAll = (setSet, list) => { setDone(null); setSet(new Set(list.map(d => d.driver_id))); };
     const revert = () => { setToRemove(new Set()); setToAdd(new Set()); setError(null); };
 
     const apply = async () => {
@@ -100,7 +101,7 @@ const Roster = () => {
                 <div className="roster-bar">
                     <span className="roster-summary">
                         {pending === 0
-                            ? (done || 'Tap a driver to remove them, or add one back. Nothing changes until you apply.')
+                            ? (done || '')
                             : [toRemove.size && `${toRemove.size} to remove`, toAdd.size && `${toAdd.size} to add`]
                                 .filter(Boolean).join(', ')}
                     </span>
@@ -113,11 +114,21 @@ const Roster = () => {
             </div>
 
             <div className="roster-scroll">
-                <p className="roster-heading">In this meeting ({roster.length - toRemove.size + toAdd.size})</p>
+                <div className="roster-heading">
+                    <span>In this meeting ({roster.length - toRemove.size + toAdd.size})</span>
+                    <button type="button" className="admin-btn-ghost admin-btn-sm" disabled={busy || roster.length === 0}
+                        onClick={() => stageAll(setToRemove, roster)}>Remove all</button>
+                </div>
                 {roster.map(d => row(d, toRemove.has(d.driver_id),
                     () => toggle(toRemove, setToRemove, d.driver_id),
                     toRemove.has(d.driver_id) ? 'Will be removed — tap to keep' : 'Remove', true))}
-                {others.length > 0 && <p className="roster-heading">Not in this meeting</p>}
+                {others.length > 0 && (
+                    <div className="roster-heading">
+                        <span>Not in this meeting</span>
+                        <button type="button" className="admin-btn-ghost admin-btn-sm" disabled={busy}
+                            onClick={() => stageAll(setToAdd, others)}>Add all</button>
+                    </div>
+                )}
                 {others.map(d => row(d, toAdd.has(d.driver_id),
                     () => toggle(toAdd, setToAdd, d.driver_id),
                     toAdd.has(d.driver_id) ? 'Will be added — tap to undo' : 'Add'))}
