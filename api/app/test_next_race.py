@@ -6,6 +6,8 @@ from next_race import (
     build_session_schedule,
     count_running_race,
     keep_queued_lanes,
+    choose_refill_driver,
+    plan_queue_behind_head,
 )
 from model import Lane, RaceSession
 from responsemodel import DriverWithLane
@@ -491,9 +493,203 @@ def test_races_that_ran_keep_their_number_even_with_no_start_time():
     assert plan_race_numbers(rows) == {1: 1, 2: 2, 3: 3, 4: 4}
 
 
-def test_has_quota_room_counts_queued_races():
-    from next_race import has_quota_room
-    assert has_quota_room(0, 2, 3)
-    assert not has_quota_room(0, 3, 3)  # already in three queued races
-    assert not has_quota_room(2, 1, 3)
-    assert has_quota_room(9, 9, None)
+# ── Editing the next race from RaceControl (#143) ───
+
+def _fresh(test_drivers, n, **kw):
+    """The first n drivers, none raced, with any fields in kw set on each."""
+    drivers = test_drivers[:n]
+    for d in drivers:
+        d.completed_races = 0
+        for k in [f'lane{i}_count' for i in range(1, 7)]:
+            setattr(d, k, 0)
+        for k, v in kw.items():
+            setattr(d, k, v)
+    return drivers
+
+
+def _ids(setup):
+    return [la.id for la in setup.lane_assignments if la.id != 0]
+
+
+def _lanes_used(setup):
+    return {la.lane_number for la in setup.lane_assignments if la.id != 0}
+
+
+# choose_refill_driver
+
+def test_refill_takes_the_driver_with_fewest_races(test_drivers):
+    drivers = _fresh(test_drivers, 4)
+    drivers[0].completed_races = 2
+    drivers[1].completed_races = 1
+    drivers[2].completed_races = 1
+    drivers[3].completed_races = 3
+    # 2 and 3 are level on one race; the SQL's order breaks the tie before lane cost does.
+    assert choose_refill_driver(drivers, 1, set(), None).id in (2, 3)
+
+
+def test_refill_among_level_drivers_prefers_the_lane_that_suits(test_drivers):
+    drivers = _fresh(test_drivers, 3)
+    drivers[0].last_lane = 4          # just raced on 4
+    drivers[1].session_lane4_count = 2  # has used 4 a lot this session
+    assert choose_refill_driver(drivers, 4, set(), None).id == 3
+
+
+def test_refill_skips_excluded_sitting_out_and_disqualified(test_drivers):
+    drivers = _fresh(test_drivers, 5)
+    drivers[1].sit_out_next_race = True
+    drivers[2].disqualified = True
+    # 1 is in the race or was withdrawn from it, 2 sits out, 3 is disqualified.
+    assert choose_refill_driver(drivers, 1, {1}, None).id == 4
+    assert choose_refill_driver(drivers[:3], 1, {1}, None) is None
+
+
+def test_refill_never_returns_the_driver_just_sat_out(test_drivers):
+    drivers = _fresh(test_drivers, 2)
+    assert choose_refill_driver(drivers, 1, {1}, None).id == 2
+    assert choose_refill_driver(drivers, 1, {1, 2}, None) is None
+
+
+def test_refill_skips_drivers_who_have_their_races(test_drivers):
+    drivers = _fresh(test_drivers, 3)
+    drivers[0].completed_races = 2
+    drivers[1].completed_races = 2
+    assert choose_refill_driver(drivers, 1, set(), 2).id == 3
+    drivers[2].completed_races = 2
+    assert choose_refill_driver(drivers, 1, set(), 2) is None
+
+
+def test_refill_counts_the_running_race(test_drivers):
+    drivers = _fresh(test_drivers, 2)
+    drivers[0].completed_races = 1
+    # Driver 1 has one finished race and is running another: two, which is their quota.
+    assert choose_refill_driver(drivers, 3, set(), 2, running_lineup=[(1, 2)]).id == 2
+    assert choose_refill_driver(drivers[:1], 3, set(), 2, running_lineup=[(1, 2)]) is None
+
+
+def test_refill_with_no_quota_is_unlimited(test_drivers):
+    drivers = _fresh(test_drivers, 1)
+    drivers[0].completed_races = 50
+    assert choose_refill_driver(drivers, 1, set(), None).id == 1
+
+
+def test_refill_does_not_mutate_its_input(test_drivers):
+    drivers = _fresh(test_drivers, 2)
+    choose_refill_driver(drivers, 1, set(), 3, running_lineup=[(1, 1)])
+    assert drivers[0].completed_races == 0 and drivers[0].lane1_count == 0
+
+
+def test_refill_is_not_held_back_by_races_queued_behind(test_drivers):
+    """Z is in the queued races, but completed_races doesn't count those: Z is still the
+    queue's next driver. The re-plan then takes this race off Z's later ones."""
+    drivers = _fresh(test_drivers, 2)
+    assert choose_refill_driver(drivers, 1, {1}, 3).id == 2
+
+
+# plan_queue_behind_head
+
+def _head(drivers, lanes):
+    return [(d.id, n) for d, n in zip(drivers, lanes)]
+
+
+def _totals(head_lineup, schedule):
+    """races per driver across the (already edited) head and the planned queue."""
+    return Counter([i for i, _ in head_lineup] + [i for s in schedule for i in _ids(s)])
+
+
+def test_queue_behind_head_covers_every_drivers_target(test_lanes, test_drivers):
+    drivers = _fresh(test_drivers, 8)
+    head = _head(drivers[:6], [1, 2, 3, 4, 5, 6])
+    schedule = plan_queue_behind_head(make_session(2), drivers, [], head, test_lanes)
+    assert _totals(head, schedule) == Counter({d.id: 2 for d in drivers})
+
+
+def test_head_drivers_are_not_scheduled_for_the_head_again(test_lanes, test_drivers):
+    drivers = _fresh(test_drivers, 6)
+    head = _head(drivers, [1, 2, 3, 4, 5, 6])
+    assert plan_queue_behind_head(make_session(1), drivers, [], head, test_lanes) == []
+
+
+def test_lane_turned_off_is_unused_behind_the_head(test_lanes, test_drivers):
+    """The reported bug: a lane switched off in the head race stayed in use further back."""
+    drivers = _fresh(test_drivers, 9)
+    only_lanes(test_lanes, 1, 2, 3, 4, 5)       # lane 6 just turned off
+    head = _head(drivers[:5], [1, 2, 3, 4, 5])  # its driver is back in the queue
+    schedule = plan_queue_behind_head(make_session(2), drivers, [], head, test_lanes)
+    assert schedule
+    assert all(6 not in _lanes_used(s) for s in schedule)
+    assert _totals(head, schedule) == Counter({d.id: 2 for d in drivers})
+
+
+def test_lane_turned_on_is_used_behind_the_head(test_lanes, test_drivers):
+    drivers = _fresh(test_drivers, 9)
+    head = _head(drivers[:6], [1, 2, 3, 4, 5, 6])
+    schedule = plan_queue_behind_head(make_session(2), drivers, [], head, test_lanes)
+    assert any(6 in _lanes_used(s) for s in schedule)
+    assert _totals(head, schedule) == Counter({d.id: 2 for d in drivers})
+
+
+def test_driver_sat_out_of_the_head_is_owed_a_make_up_race(test_lanes, test_drivers):
+    drivers = _fresh(test_drivers, 7)
+    # Driver 1 sat out; driver 7 was brought in on their lane.
+    head = _head([drivers[6]] + drivers[1:6], [1, 2, 3, 4, 5, 6])
+    schedule = plan_queue_behind_head(make_session(2), drivers, [], head, test_lanes)
+    totals = _totals(head, schedule)
+    assert totals == Counter({d.id: 2 for d in drivers})
+    assert totals[1] == 2, "the driver who sat out still gets all their races"
+
+
+def test_sat_out_driver_with_nobody_to_fill_the_lane(test_lanes, test_drivers):
+    """Six drivers, one sits out and the lane stays empty: they race it later instead."""
+    drivers = _fresh(test_drivers, 6)
+    head = _head(drivers[1:], [2, 3, 4, 5, 6])
+    schedule = plan_queue_behind_head(make_session(1), drivers, [], head, test_lanes)
+    assert [_ids(s) for s in schedule] == [[1]]
+
+
+def test_refill_driver_loses_a_later_race(test_lanes, test_drivers):
+    """A driver brought into the head is taken off the end of their own queue, so nobody
+    races more than races_per_driver (the extra points a first review found)."""
+    drivers = _fresh(test_drivers, 7)
+    head = _head([drivers[6]] + drivers[1:6], [1, 2, 3, 4, 5, 6])
+    schedule = plan_queue_behind_head(make_session(3), drivers, [], head, test_lanes)
+    assert max(_totals(head, schedule).values()) == 3
+
+
+def test_running_race_is_counted_too(test_lanes, test_drivers):
+    drivers = _fresh(test_drivers, 6)
+    running = [(d.id, n) for d, n in zip(drivers, range(1, 7))]
+    head = _head(drivers, [1, 2, 3, 4, 5, 6])
+    schedule = plan_queue_behind_head(make_session(2), drivers, running, head, test_lanes)
+    assert schedule == [], "running + head are each driver's two races"
+
+
+def test_no_races_per_driver_means_no_queue_to_plan(test_lanes, test_drivers):
+    drivers = _fresh(test_drivers, 8)
+    head = _head(drivers[:6], [1, 2, 3, 4, 5, 6])
+    assert plan_queue_behind_head(make_session(None), drivers, [], head, test_lanes) == []
+
+
+def test_disqualified_driver_gets_no_races_behind_the_head(test_lanes, test_drivers):
+    drivers = _fresh(test_drivers, 8)
+    drivers[7].disqualified = True
+    head = _head(drivers[:6], [1, 2, 3, 4, 5, 6])
+    schedule = plan_queue_behind_head(make_session(2), drivers, [], head, test_lanes)
+    assert 8 not in {i for s in schedule for i in _ids(s)}
+
+
+def test_previous_lanes_are_accepted_and_change_no_totals(test_lanes, test_drivers):
+    """Lane keeping itself is keep_queued_lanes' job (tested above); here the old queue
+    only has to leave every driver's number of races alone."""
+    drivers = _fresh(test_drivers, 8)
+    head = _head(drivers[:6], [1, 2, 3, 4, 5, 6])
+    first = plan_queue_behind_head(make_session(2), drivers, [], head, test_lanes)
+    previous = [{la.id: la.lane_number for la in s.lane_assignments if la.id != 0} for s in first]
+    again = plan_queue_behind_head(make_session(2), drivers, [], head, test_lanes, previous)
+    assert _totals(head, again) == Counter({d.id: 2 for d in drivers})
+
+
+def test_planning_does_not_mutate_the_drivers(test_lanes, test_drivers):
+    drivers = _fresh(test_drivers, 8)
+    head = _head(drivers[:6], [1, 2, 3, 4, 5, 6])
+    plan_queue_behind_head(make_session(2), drivers, [], head, test_lanes)
+    assert all(d.completed_races == 0 and d.lane1_count == 0 for d in drivers)

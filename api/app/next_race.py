@@ -752,10 +752,31 @@ def set_driver_disqualified(dbsession, session_id: int, driver_id: int, disquali
     dbsession.commit()
 
 
-def has_quota_room(completed: int, queued_elsewhere: int, quota) -> bool:
-    """Can a driver take one more race? Finished races, plus the ones running (or queued, if the caller counts them),
-    plus this one, must not pass races_per_driver (None = no limit)."""
-    return quota is None or completed + queued_elsewhere < quota
+def choose_refill_driver(drivers, lane_number: int, excluded_ids, quota, running_lineup=()):
+    """Pick who fills a free lane in the pending race (#143). Pure.
+
+    ``drivers`` is the session's drivers as the SQL returns them (completed_races counts
+    Finished races only); ``running_lineup`` is ``(driver_id, lane)`` for the Running race,
+    which is counted as raced. The queue is the balancer's order: fewest races first, and
+    among those level, the driver this lane suits best (#144). Skipped: anyone in
+    ``excluded_ids`` (already in the race, or withdrawn from it: a driver sat out must not
+    come straight back into the lane they left), anyone sitting the session or the next
+    race out, and anyone who already has ``quota`` races (None = no limit). The races
+    queued behind aren't counted: the caller re-plans them (rebuild_queue_behind_head),
+    which takes this race off whoever is brought in. Returns the driver, or None.
+    """
+    counted = count_running_race(drivers, running_lineup)
+    candidates = sorted(
+        (d for d in counted
+         if not d.sit_out_next_race
+         and not d.disqualified
+         and d.id not in excluded_ids
+         and (quota is None or d.completed_races < quota)),
+        key=lambda d: d.completed_races)  # stable: ties keep the SQL's order
+    if not candidates:
+        return None
+    level = [d for d in candidates if d.completed_races == candidates[0].completed_races]
+    return min(level, key=lambda d: lane_cost(d, lane_number))
 
 
 def fill_lane_from_queue(dbsession, pending_race, lane_number: int):
@@ -780,32 +801,12 @@ def fill_lane_from_queue(dbsession, pending_race, lane_number: int):
     race_session = dbsession.get(RaceSession, pending_race.session_id)
     quota = race_session.races_per_driver if race_session else None
 
-    # completed_races counts Finished races only, so a driver on track now would look owed
-    # a race they are already running. The races queued behind this one are not counted:
-    # the caller re-plans them (rebuild_queue_behind_head), which takes this race off
-    # whoever is brought in.
-    queued_elsewhere = Counter()
-    if quota is not None:
-        other_ids = [r.id for r in dbsession.exec(
-            select(Race).where(Race.session_id == pending_race.session_id,
-                               Race.state == 'Running',
-                               Race.id != pending_race.id)
-        ).all()]
-        if other_ids:
-            queued_elsewhere = Counter(dr.driver_id for dr in dbsession.exec(
-                select(DriverRace).where(DriverRace.race_id.in_(other_ids))).all())
-
-    all_drivers = get_drivers_for_next_race_sql(dbsession, race_session_id=pending_race.session_id)
-    candidates = [d for d in all_drivers
-                  if not d.sit_out_next_race
-                  and not d.disqualified
-                  and d.id not in excluded
-                  and has_quota_room(d.completed_races, queued_elsewhere[d.id], quota)]
-    if not candidates:
+    next_driver = choose_refill_driver(
+        get_drivers_for_next_race_sql(dbsession, race_session_id=pending_race.session_id),
+        lane_number, excluded, quota,
+        running_race_lineup(dbsession, pending_race.session_id))
+    if next_driver is None:
         return None
-    level = [d for d in candidates if d.completed_races == candidates[0].completed_races]
-    stats = lane_stats_with_running_race(dbsession, pending_race.session_id, level)
-    next_driver = min(level, key=lambda d: lane_cost(stats[d.id], lane_number))
     dbsession.add(DriverRace(
         driver_id=next_driver.id,
         race_id=pending_race.id,
@@ -843,6 +844,21 @@ def sit_out_pending_lane(dbsession, pending_race, lane_number: int, driver_id: i
     rebuild_queue_behind_head(dbsession, pending_race)
 
 
+def plan_queue_behind_head(race_session, drivers, running_lineup, head_lineup, lanes, previous_lanes=()):
+    """The schedule for the races behind an edited head race (#143). Pure.
+
+    ``drivers`` as the SQL returns them (Finished races counted); ``running_lineup`` and
+    ``head_lineup`` are ``(driver_id, lane)`` pairs, both counted as raced so their drivers
+    aren't scheduled for them again. ``previous_lanes`` is queued_lanes() for the races
+    behind the head, so drivers keep their lane at the same queue position (#142).
+    No races_per_driver means no queue behind the head: nothing to plan.
+    """
+    if not race_session.races_per_driver:
+        return []
+    counted = count_running_race(drivers, list(running_lineup) + list(head_lineup))
+    return build_session_schedule(race_session, counted, lanes, previous_lanes)
+
+
 def rebuild_queue_behind_head(dbsession, pending_race):
     """Re-plan the races queued behind the head after the head was edited (#143).
 
@@ -860,11 +876,11 @@ def rebuild_queue_behind_head(dbsession, pending_race):
     remove_pending_races(dbsession, race_session.id, keep_race_id=pending_race.id)
     head_lineup = [(dr.driver_id, dr.lane) for dr in dbsession.exec(
         select(DriverRace).where(DriverRace.race_id == pending_race.id)).all()]
-    drivers = count_running_race(
+    schedule = plan_queue_behind_head(
+        race_session,
         get_drivers_for_next_race_sql(dbsession, race_session_id=race_session.id),
-        running_race_lineup(dbsession, race_session.id) + head_lineup)
-    lanes = dbsession.exec(select(Lane).order_by(Lane.lane_number)).all()
-    schedule = build_session_schedule(race_session, drivers, lanes, previous)
+        running_race_lineup(dbsession, race_session.id), head_lineup,
+        dbsession.exec(select(Lane).order_by(Lane.lane_number)).all(), previous)
     return save_session_schedule(dbsession, schedule, race_session)
 
 
