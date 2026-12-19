@@ -905,30 +905,67 @@ def get_meeting_drivers(meeting_id: int, dbsession: SessionDep):
              "first_name": d.first_name, "last_name": d.last_name} for md, d in rows]
 
 
-@app.delete("/meetings/{meeting_id}/drivers/{driver_id}")
-def remove_driver_from_meeting(meeting_id: int, driver_id: int, dbsession: SessionDep):
-    """Take a driver out of a meeting (#142). Not a disqualification: no flag, nothing in
-    results. The row is kept, marked removed, so their finished races and results still show
-    their name; the scheduler (and so the races_per_driver auto-end check) ignores them. In
-    an in-progress session the queued races are rebuilt without them. Their Running race is
-    left alone. Returns races_generated, or null when no session needed rebuilding."""
-    md = dbsession.get(MeetingDriver, (meeting_id, driver_id))
-    if not md or md.removed:
-        raise HTTPException(status_code=404, detail="Driver is not in this meeting")
-    md.removed = True
-    dbsession.add(md)
+class RosterChanges(SQLModel):
+    add: list[int] = []
+    remove: list[int] = []
+
+
+def _apply_roster_changes(dbsession, meeting_id: int, add: list, remove: list):
+    """Add and remove drivers (#142), then rebuild the in-progress session's queue once.
+    Returns races_generated, or None when nothing changed or no session is in progress."""
+    changed = False
+    for driver_id in remove:
+        md = dbsession.get(MeetingDriver, (meeting_id, driver_id))
+        if md and not md.removed:
+            md.removed = True
+            dbsession.add(md)
+            changed = True
+    for driver_id in add:
+        driver = dbsession.get(Driver, driver_id)
+        if not driver:
+            raise HTTPException(status_code=404, detail=f"Driver {driver_id} not found")
+        md = dbsession.get(MeetingDriver, (meeting_id, driver_id))
+        if md and md.removed:
+            md.removed = False
+            dbsession.add(md)
+            changed = True
+        elif not md:
+            dbsession.add(MeetingDriver(meeting_id=meeting_id, driver_id=driver_id,
+                                        driver_name=driver.first_name))  # recalculated below
+            changed = True
+    if not changed:
+        return None
     dbsession.commit()
     recalculate_meeting_driver_names(dbsession, meeting_id)
 
-    count = None
     race_session = dbsession.exec(
         select(RaceSession).where(RaceSession.meeting_id == meeting_id,
                                   RaceSession.state == 'InProgress')
     ).first()
-    if race_session:
-        remove_pending_races(dbsession, race_session.id)
-        count = generate_session_schedule(dbsession, race_session)
-    return {"races_generated": count}
+    if not race_session:
+        return None
+    remove_pending_races(dbsession, race_session.id)
+    return generate_session_schedule(dbsession, race_session)
+
+
+@app.post("/meetings/{meeting_id}/roster")
+def change_meeting_roster(meeting_id: int, body: RosterChanges, dbsession: SessionDep):
+    """Apply several roster changes at once (#142), rebuilding the queue a single time.
+    Removing is not a disqualification: the row is kept, marked removed, so finished races
+    and results still show the driver; the scheduler and the races_per_driver auto-end check
+    ignore them. A race on track is left alone. Adding a removed driver clears the mark."""
+    if not dbsession.get(Meeting, meeting_id):
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    return {"races_generated": _apply_roster_changes(dbsession, meeting_id, body.add, body.remove)}
+
+
+@app.delete("/meetings/{meeting_id}/drivers/{driver_id}")
+def remove_driver_from_meeting(meeting_id: int, driver_id: int, dbsession: SessionDep):
+    """Take one driver out of a meeting (#142); see change_meeting_roster."""
+    md = dbsession.get(MeetingDriver, (meeting_id, driver_id))
+    if not md or md.removed:
+        raise HTTPException(status_code=404, detail="Driver is not in this meeting")
+    return {"races_generated": _apply_roster_changes(dbsession, meeting_id, [], [driver_id])}
 
 
 

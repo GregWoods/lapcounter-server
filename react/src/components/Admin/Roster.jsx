@@ -1,23 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouteLoaderData, Link } from 'react-router-dom';
-import { House, LogOut, X } from 'lucide-react';
+import { House, LogOut } from 'lucide-react';
 import { useAdminAuth } from '../../contexts/adminAuth';
 import MqttSubscriber from '../MqttSubscriber.jsx';
 import './Admin.css';
 import { API_URL, MQTT_URL } from '../../endpoints.js';
 
 
-// The meeting's drivers (/m/:publicId/roster): add a driver who is already known, or take
-// one out (#142). Removing is not a disqualification. The driver's finished races and
-// results stay; they just aren't scheduled any more.
+// The meeting's drivers (/m/:publicId/roster) (#142). Tapping a driver only stages the change
+// (remove, or add back); nothing is saved until Apply, which rebuilds the queue once. The
+// action bar is fixed at the top so it can't be scrolled out of sight. Removing is not a
+// disqualification: finished races and results stay, the driver just isn't scheduled.
 const Roster = () => {
     const { logout } = useAdminAuth();
     const meeting = useRouteLoaderData('meeting');
-    const [roster, setRoster] = useState([]);
-    const [allDrivers, setAllDrivers] = useState([]);
-    const [removing, setRemoving] = useState(null);
+    const [roster, setRoster] = useState([]);       // [{driver_id, driver_name}]
+    const [others, setOthers] = useState([]);       // [{driver_id, driver_name}] not in the meeting
+    const [toRemove, setToRemove] = useState(() => new Set());
+    const [toAdd, setToAdd] = useState(() => new Set());
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
+    const [done, setDone] = useState(null);
 
     const mqttClientRef = useRef(null);
     const senderId = useRef(Math.random().toString(36).slice(2));
@@ -28,32 +31,44 @@ const Roster = () => {
             fetch(`${API_URL}/meetings/${meeting.id}/drivers`),
             fetch(`${API_URL}/drivers/`),
         ]);
-        if (r.ok) setRoster(await r.json());
-        if (d.ok) setAllDrivers(await d.json());
+        if (!r.ok || !d.ok) throw new Error('Could not load the drivers');
+        const members = await r.json();
+        const ids = new Set(members.map(m => m.driver_id));
+        setRoster(members);
+        setOthers((await d.json()).filter(x => !ids.has(x.id))
+            .map(x => ({ driver_id: x.id, driver_name: `${x.first_name} ${x.last_name ?? ''}`.trim() }))
+            .sort((a, b) => a.driver_name.localeCompare(b.driver_name)));
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(() => { load().catch(() => setError('Could not load the drivers')); }, []);
+    useEffect(() => { load().catch(err => setError(err.message)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // The queue changed: tell an open RaceControl to re-fetch and lapdata to re-stage the
-    // head race, as NextRace does after a lineup edit.
-    const announce = () => {
-        mqttClientRef.current?.publish('admin_update', JSON.stringify({
-            reason: 'roster_changed', meeting_id: meeting.id, sender: senderId.current }));
-        mqttClientRef.current?.publish('race_control', JSON.stringify({ command: 'reload_lineup' }));
+    const toggle = (set, setSet, id) => {
+        setDone(null);
+        setSet(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
     };
+    const pending = toRemove.size + toAdd.size;
+    const revert = () => { setToRemove(new Set()); setToAdd(new Set()); setError(null); };
 
-    const change = async (request) => {
+    const apply = async () => {
         setBusy(true);
         setError(null);
         try {
-            const res = await request();
-            if (!res.ok) {
-                const body = await res.json().catch(() => null);
-                throw new Error(body?.detail || 'The change failed');
-            }
+            const res = await fetch(`${API_URL}/meetings/${meeting.id}/roster`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ add: [...toAdd], remove: [...toRemove] }),
+            });
+            if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail || 'The change failed');
+            const { races_generated } = await res.json();
+            // Tell an open RaceControl to re-fetch and lapdata to re-stage the head race,
+            // as NextRace does after a lineup edit.
+            mqttClientRef.current?.publish('admin_update', JSON.stringify({
+                reason: 'roster_changed', meeting_id: meeting.id, sender: senderId.current }));
+            mqttClientRef.current?.publish('race_control', JSON.stringify({ command: 'reload_lineup' }));
+            setDone(races_generated != null
+                ? `Saved. The queue was rebuilt: ${races_generated} races.`
+                : 'Saved.');
+            revert();
             await load();
-            announce();
-            setRemoving(null);
         } catch (err) {
             setError(err.message);
         } finally {
@@ -61,85 +76,52 @@ const Roster = () => {
         }
     };
 
-    const remove = () => change(() => fetch(
-        `${API_URL}/meetings/${meeting.id}/drivers/${removing.driver_id}`, { method: 'DELETE' }));
-    const add = (driverId) => change(() => fetch(`${API_URL}/meetings/${meeting.id}/drivers`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ driver_id: driverId }),
-    }));
-
-    const inRoster = new Set(roster.map(d => d.driver_id));
-    const others = allDrivers.filter(d => !inRoster.has(d.id));
+    const row = (d, staged, onClick, label, removing) => (
+        <button key={d.driver_id} type="button" onClick={onClick} disabled={busy}
+            className={`roster-row${staged ? ' roster-row-staged' : ''}${staged && removing ? ' roster-row-removing' : ''}`}>
+            <span className="roster-name">{d.driver_name}</span>
+            <span className="roster-action">{label}</span>
+        </button>
+    );
 
     return (
-        <div className="admin-page">
+        <div className="admin-page roster-page">
             <MqttSubscriber mqttHost={MQTT_URL} clientRef={mqttClientRef} />
-            <div className="admin-header">
-                <div className="admin-header-left">
-                    <Link to={base} className="home-icon-link"><House /></Link>
-                    <h1 className="admin-title">{meeting.name} — Drivers</h1>
+            <div className="roster-fixed">
+                <div className="admin-header">
+                    <div className="admin-header-left">
+                        <Link to={base} className="home-icon-link"><House /></Link>
+                        <h1 className="admin-title">{meeting.name} — Drivers</h1>
+                    </div>
+                    <button className="admin-btn-ghost admin-btn-sm" onClick={logout} title="Lock admin">
+                        <LogOut size={16} />
+                    </button>
                 </div>
-                <button className="admin-btn-ghost admin-btn-sm" onClick={logout} title="Lock admin">
-                    <LogOut size={16} />
-                </button>
-            </div>
-
-            <div className="admin-card">
+                <div className="roster-bar">
+                    <span className="roster-summary">
+                        {pending === 0
+                            ? (done || 'Tap a driver to remove them, or add one back. Nothing changes until you apply.')
+                            : [toRemove.size && `${toRemove.size} to remove`, toAdd.size && `${toAdd.size} to add`]
+                                .filter(Boolean).join(', ')}
+                    </span>
+                    <button className="admin-btn-ghost" onClick={revert} disabled={busy || pending === 0}>Cancel</button>
+                    <button className="admin-btn-primary" onClick={apply} disabled={busy || pending === 0}>
+                        {busy ? 'Applying…' : 'Apply and rebuild races'}
+                    </button>
+                </div>
                 {error && <p className="admin-error">{error}</p>}
-                <p className="admin-sessions-empty">{roster.length} in this meeting</p>
-                {roster.map(d => (
-                    <div key={d.driver_id} className="admin-session-row">
-                        <div className="admin-session-display">
-                            <span className="admin-session-title">{d.driver_name}</span>
-                            <div className="admin-session-actions">
-                                <button
-                                    className="admin-btn-ghost admin-btn-sm"
-                                    onClick={() => { setRemoving(d); setError(null); }}
-                                    title={`Remove ${d.driver_name} from this meeting`}
-                                >
-                                    <X size={16} /> Remove
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                ))}
-
-                {others.length > 0 && <>
-                    <p className="admin-sessions-empty">Not in this meeting</p>
-                    {others.map(d => (
-                        <div key={d.id} className="admin-session-row">
-                            <div className="admin-session-display">
-                                <span className="admin-session-title">{d.first_name} {d.last_name ?? ''}</span>
-                                <div className="admin-session-actions">
-                                    <button className="admin-btn-ghost admin-btn-sm" disabled={busy} onClick={() => add(d.id)}>
-                                        Add
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    ))}
-                </>}
             </div>
 
-            {removing && (
-                <div className="admin-modal-overlay" onClick={() => setRemoving(null)}>
-                    <div className="admin-modal" onClick={e => e.stopPropagation()}>
-                        <p className="admin-modal-title">Remove {removing.driver_name}?</p>
-                        <p className="admin-modal-body">
-                            They are taken out of every race still to come, and the queue is rebuilt without them.
-                            Races they have already run, and their results, are kept. This is not a disqualification.
-                        </p>
-                        {error && <p className="admin-error">{error}</p>}
-                        <div className="admin-modal-actions">
-                            <button className="admin-btn-ghost" onClick={() => setRemoving(null)}>Cancel</button>
-                            <button className="admin-btn-primary" onClick={remove} disabled={busy}>
-                                {busy ? 'Removing…' : 'Remove'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <div className="roster-scroll">
+                <p className="roster-heading">In this meeting ({roster.length - toRemove.size + toAdd.size})</p>
+                {roster.map(d => row(d, toRemove.has(d.driver_id),
+                    () => toggle(toRemove, setToRemove, d.driver_id),
+                    toRemove.has(d.driver_id) ? 'Will be removed — tap to keep' : 'Remove', true))}
+                {others.length > 0 && <p className="roster-heading">Not in this meeting</p>}
+                {others.map(d => row(d, toAdd.has(d.driver_id),
+                    () => toggle(toAdd, setToAdd, d.driver_id),
+                    toAdd.has(d.driver_id) ? 'Will be added — tap to undo' : 'Add'))}
+            </div>
         </div>
     );
 };

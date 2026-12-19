@@ -635,3 +635,21 @@
         gap: 6px;
     }
 }
+
+/* Meeting roster (#142): the action bar stays put while the driver list scrolls under it. */
+.roster-page { display: flex; flex-direction: column; height: 100vh; min-height: 0; }
+.roster-fixed { flex: none; background: #111; padding-bottom: 8px; border-bottom: 1px solid #333; }
+.roster-fixed .admin-header { margin-bottom: 12px; }
+.roster-bar { display: flex; align-items: center; gap: 12px; }
+.roster-summary { flex: 1; color: #bbb; }
+.roster-scroll { flex: 1; overflow-y: auto; min-height: 0; padding-top: 8px; }
+.roster-heading { color: #888; margin: 16px 0 6px; font-size: 0.9em; text-transform: uppercase; }
+.roster-row {
+    display: flex; justify-content: space-between; align-items: center; width: 100%;
+    padding: 12px 14px; margin-bottom: 4px; background: #1b1b1b; color: #eee;
+    border: 1px solid #2c2c2c; border-radius: 6px; font: inherit; text-align: left; cursor: pointer;
+}
+.roster-row:hover:not(:disabled) { background: #242424; }
+.roster-row-staged { border-color: #d9822b; background: #2a2118; }
+.roster-row-removing .roster-name { text-decoration: line-through; }
+.roster-action { color: #888; font-size: 0.9em; }
