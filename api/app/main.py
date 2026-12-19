@@ -1022,7 +1022,7 @@ def add_driver_to_pending_race(body: PendingRaceAddDriver, dbsession: SessionDep
 @app.patch("/races/pending/lanes/{lane_number}")
 def update_pending_race_lane_car(lane_number: int, update: LaneCarUpdate, dbsession: SessionDep):
     refuse_during_start_lights()
-    # NextRace's car picker. A car goes on a lane for the rest of the session, not just
+    # RaceControl's lineup car picker. A car goes on a lane for the rest of the session, not just
     # this race (#111): the same change as RaceControl's Edit Cars.
     pending_race = find_pending_race(dbsession)
     if not pending_race:

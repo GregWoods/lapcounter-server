@@ -752,6 +752,12 @@ def set_driver_disqualified(dbsession, session_id: int, driver_id: int, disquali
     dbsession.commit()
 
 
+def has_quota_room(completed: int, queued_elsewhere: int, quota) -> bool:
+    """Can a driver take one more race? Finished races, plus the ones already queued or
+    running for them, plus this one, must not pass races_per_driver (None = no limit)."""
+    return quota is None or completed + queued_elsewhere < quota
+
+
 def fill_lane_from_queue(dbsession, pending_race, lane_number: int):
     """Put the next driver in the queue on a free lane of the pending race (#143).
 
@@ -793,7 +799,7 @@ def fill_lane_from_queue(dbsession, pending_race, lane_number: int):
                   if not d.sit_out_next_race
                   and not d.disqualified
                   and d.id not in excluded
-                  and (quota is None or d.completed_races + queued_elsewhere[d.id] < quota)]
+                  and has_quota_room(d.completed_races, queued_elsewhere[d.id], quota)]
     if not candidates:
         return None
     level = [d for d in candidates if d.completed_races == candidates[0].completed_races]

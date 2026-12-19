@@ -489,3 +489,11 @@ def test_races_that_ran_keep_their_number_even_with_no_start_time():
     rows = [(1, 'Finished', 1, _t(8), None), (2, 'Finished', 2, _t(9), None),
             (3, 'Finished', 3, None, None), (4, 'Running', 4, _t(10), None)]
     assert plan_race_numbers(rows) == {1: 1, 2: 2, 3: 3, 4: 4}
+
+
+def test_has_quota_room_counts_queued_races():
+    from next_race import has_quota_room
+    assert has_quota_room(0, 2, 3)
+    assert not has_quota_room(0, 3, 3)  # already in three queued races
+    assert not has_quota_room(2, 1, 3)
+    assert has_quota_room(9, 9, None)

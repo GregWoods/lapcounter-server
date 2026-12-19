@@ -35,15 +35,20 @@ export default function NextLineup({ refreshKey, onChanged }) {
                 headers: { 'Content-Type': 'application/json' },
                 body: body ? JSON.stringify(body) : undefined,
             });
-            if (!res.ok) throw new Error(res.status);
+            if (!res.ok) {
+                const detail = (await res.json().catch(() => null))?.detail;
+                throw new Error(typeof detail === 'string' ? detail : res.status);
+            }
             // null: the edit left the race with nobody, so it is gone. Not a failure.
             const data = await res.json();
             if (data) setLanes(data.lane_assignments);
             else load();
             setError(null);
             onChanged?.();
-        } catch {
-            setError(failure);
+        } catch (e) {
+            // The lineup moved under us (another tab): show the server's reason and re-read.
+            setError(/^\d+$/.test(e.message) ? failure : e.message);
+            load();
         } finally {
             setBusy(false);
         }
@@ -95,7 +100,7 @@ export default function NextLineup({ refreshKey, onChanged }) {
                                         src={carImageUrl(l.car_picture)}
                                         alt="Car"
                                         className="rc-lineup-car"
-                                        onClick={() => setCarLane(l.lane_number)}
+                                        onClick={() => { if (!busy) setCarLane(l.lane_number); }}
                                         onError={onCarImgError}
                                     />
                                 )}
