@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from settings import Settings
 from model import *
 from responsemodel import RaceSessionWithState, RaceSessionSummary
-from next_race import _build_race_setup, get_drivers_for_next_race_sql, assign_drivers_to_lanes, load_pending_race, load_current_race, save_pending_race, find_pending_race, get_active_meeting, get_active_meeting_id, get_active_session, get_session_for_results, session_with_state, set_lane_enabled, add_driver_to_pending_lineup, recalculate_meeting_driver_names, select_balanced_race_drivers, compute_session_progress, load_race_queue, remove_pending_races, build_session_schedule, save_session_schedule, record_withdrawal, clear_withdrawal, session_skip_counts, set_driver_disqualified, clear_session_withdrawals, count_running_race, running_race_lineup
+from next_race import _build_race_setup, get_drivers_for_next_race_sql, assign_drivers_to_lanes, load_pending_race, load_current_race, save_pending_race, find_pending_race, get_active_meeting, get_active_meeting_id, get_active_session, get_session_for_results, session_with_state, set_lane_enabled, add_driver_to_pending_lineup, recalculate_meeting_driver_names, select_balanced_race_drivers, compute_session_progress, load_race_queue, remove_pending_races, queued_lanes, build_session_schedule, save_session_schedule, record_withdrawal, clear_withdrawal, session_skip_counts, set_driver_disqualified, clear_session_withdrawals, count_running_race, running_race_lineup
 from next_race import set_session_lane_car, session_lane_cars
 from points import session_points_rows
 import app_settings
@@ -614,7 +614,28 @@ def get_race_queue(dbsession: SessionDep):
     return load_race_queue(dbsession)
 
 
-def generate_session_schedule(dbsession: SessionDep, race_session):
+def refuse_during_start_lights():
+    """409 while a race is on its start lights. Such a race is still NotStarted in the DB,
+    so deleting the queue would delete it. Call this *before* any write, so a refusal
+    leaves nothing half done. (An `arm` arriving mid-request can still slip through, a
+    window of milliseconds.)"""
+    if race_state_subscriber.start_lights_running():
+        raise HTTPException(status_code=409,
+                            detail="A race is on its start lights. Wait for it to start, then try again.")
+
+
+def rebuild_session_queue(dbsession: SessionDep, race_session):
+    """Discard and regenerate a session's queued races, keeping each driver on the lane they
+    already had at the same place in the queue (#142). Returns the number of races.
+    Also refuses during the start lights (see refuse_during_start_lights), as a backstop;
+    callers that write first must call that before their write."""
+    refuse_during_start_lights()
+    previous = queued_lanes(dbsession, race_session.id)
+    remove_pending_races(dbsession, race_session.id)
+    return generate_session_schedule(dbsession, race_session, previous)
+
+
+def generate_session_schedule(dbsession: SessionDep, race_session, previous_lanes=()):
     """Pre-populate (or top up) a session's race queue: compute the full balanced
     schedule for every outstanding race and persist them as NotStarted races. Assumes
     any stale queue has already been cleared. Returns the number of races created."""
@@ -622,7 +643,7 @@ def generate_session_schedule(dbsession: SessionDep, race_session):
     drivers = count_running_race(
         get_drivers_for_next_race_sql(dbsession, race_session_id=race_session.id),
         running_race_lineup(dbsession, race_session.id))
-    schedule = build_session_schedule(race_session, drivers, lanes)
+    schedule = build_session_schedule(race_session, drivers, lanes, previous_lanes)
     return save_session_schedule(dbsession, schedule, race_session)
 
 
@@ -723,8 +744,7 @@ def regenerate_session_races(session_id: int, dbsession: SessionDep):
         raise HTTPException(status_code=404, detail="Session not found")
     if race_session.state != 'InProgress':
         raise HTTPException(status_code=409, detail="Can only regenerate races for an in-progress session")
-    remove_pending_races(dbsession, session_id)
-    count = generate_session_schedule(dbsession, race_session)
+    count = rebuild_session_queue(dbsession, race_session)
     return {"races_generated": count}
 
 
@@ -738,9 +758,9 @@ def disqualify_driver(session_id: int, driver_id: int, dbsession: SessionDep):
         raise HTTPException(status_code=404, detail="Session not found")
     if race_session.state != 'InProgress':
         raise HTTPException(status_code=409, detail="Can only disqualify from an in-progress session")
+    refuse_during_start_lights()
     set_driver_disqualified(dbsession, session_id, driver_id, True)
-    remove_pending_races(dbsession, session_id)
-    count = generate_session_schedule(dbsession, race_session)
+    count = rebuild_session_queue(dbsession, race_session)
     return {"races_generated": count}
 
 
@@ -753,11 +773,11 @@ def reinstate_driver(session_id: int, driver_id: int, dbsession: SessionDep):
         raise HTTPException(status_code=404, detail="Session not found")
     if race_session.state != 'InProgress':
         raise HTTPException(status_code=409, detail="Can only reinstate for an in-progress session")
+    refuse_during_start_lights()
     set_driver_disqualified(dbsession, session_id, driver_id, False)
     # A deliberate reinstate forgives past sit-outs, else the disqualify prompt fires again.
     clear_session_withdrawals(dbsession, session_id, driver_id)
-    remove_pending_races(dbsession, session_id)
-    count = generate_session_schedule(dbsession, race_session)
+    count = rebuild_session_queue(dbsession, race_session)
     return {"races_generated": count}
 
 
@@ -807,7 +827,7 @@ def get_all_drivers(
     offset: int = 0,
     limit: Annotated[int, Query(le=100)] = 100,
 ) -> list[Driver]:
-    drivers = dbsession.exec(select(Driver).offset(offset).limit(limit)).all()
+    drivers = dbsession.exec(select(Driver).order_by(Driver.id).offset(offset).limit(limit)).all()
     return drivers
 
 @app.get("/drivers/search")
@@ -821,7 +841,8 @@ def search_drivers(q: str, dbsession: SessionDep) -> list[Driver]:
 def get_driver_meeting_ids(driver_id: int, dbsession: SessionDep) -> list[int]:
     """Return the meeting IDs the driver is registered for."""
     rows = dbsession.exec(
-        select(MeetingDriver.meeting_id).where(MeetingDriver.driver_id == driver_id)
+        select(MeetingDriver.meeting_id).where(MeetingDriver.driver_id == driver_id,
+                                               MeetingDriver.removed == False)  # noqa: E712
     ).all()
     return list(rows)
 
@@ -871,17 +892,104 @@ def add_driver_to_meeting(meeting_id: int, body: PendingRaceAddDriver, dbsession
             MeetingDriver.driver_id == body.driver_id,
         )
     ).first()
-    if existing:
+    if existing and not existing.removed:
         raise HTTPException(status_code=409, detail="Driver already registered for this meeting")
 
-    dbsession.add(MeetingDriver(
-        meeting_id=meeting_id,
-        driver_id=body.driver_id,
-        driver_name=driver.first_name,  # recalculated below
-    ))
+    if existing:
+        # Coming back after a removal (#142): the row, and so their history, is still here.
+        existing.removed = False
+        dbsession.add(existing)
+    else:
+        dbsession.add(MeetingDriver(
+            meeting_id=meeting_id,
+            driver_id=body.driver_id,
+            driver_name=driver.first_name,  # recalculated below
+        ))
     dbsession.commit()
     recalculate_meeting_driver_names(dbsession, meeting_id)
     return {"ok": True}
+
+
+@app.get("/meetings/{meeting_id}/drivers")
+def get_meeting_drivers(meeting_id: int, dbsession: SessionDep):
+    """The meeting's roster: every driver registered and not removed (#142)."""
+    if not dbsession.get(Meeting, meeting_id):
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    rows = dbsession.exec(
+        select(MeetingDriver, Driver)
+        .join(Driver, Driver.id == MeetingDriver.driver_id)
+        .where(MeetingDriver.meeting_id == meeting_id, MeetingDriver.removed == False)  # noqa: E712
+        .order_by(MeetingDriver.driver_name)
+    ).all()
+    return [{"driver_id": md.driver_id, "driver_name": md.driver_name,
+             "first_name": d.first_name, "last_name": d.last_name} for md, d in rows]
+
+
+class RosterChanges(SQLModel):
+    add: list[int] = []
+    remove: list[int] = []
+
+
+def _apply_roster_changes(dbsession, meeting_id: int, add: list, remove: list):
+    """Add and remove drivers (#142), then rebuild the in-progress session's queue once.
+    Returns races_generated, or None when nothing changed or no session is in progress."""
+    refuse_during_start_lights()
+    changed = False
+    for driver_id in remove:
+        md = dbsession.get(MeetingDriver, (meeting_id, driver_id))
+        if md and not md.removed:
+            md.removed = True
+            dbsession.add(md)
+            changed = True
+    for driver_id in add:
+        driver = dbsession.get(Driver, driver_id)
+        if not driver:
+            raise HTTPException(status_code=404, detail=f"Driver {driver_id} not found")
+        md = dbsession.get(MeetingDriver, (meeting_id, driver_id))
+        if md and md.removed:
+            md.removed = False
+            dbsession.add(md)
+            changed = True
+        elif not md:
+            dbsession.add(MeetingDriver(meeting_id=meeting_id, driver_id=driver_id,
+                                        driver_name=driver.first_name))  # recalculated below
+            changed = True
+    if not changed:
+        return None
+    dbsession.commit()
+    recalculate_meeting_driver_names(dbsession, meeting_id)
+
+    race_session = dbsession.exec(
+        select(RaceSession).where(RaceSession.meeting_id == meeting_id,
+                                  RaceSession.state == 'InProgress')
+    ).first()
+    if not race_session:
+        return None
+    generated = rebuild_session_queue(dbsession, race_session)
+    if generated == 0 and not running_race_lineup(dbsession, race_session.id):
+        # Nobody owes a race any more, and no race finishing will notice.
+        race_lifecycle.end_session_if_complete(dbsession, race_session)
+    return generated
+
+
+@app.post("/meetings/{meeting_id}/roster")
+def change_meeting_roster(meeting_id: int, body: RosterChanges, dbsession: SessionDep):
+    """Apply several roster changes at once (#142), rebuilding the queue a single time.
+    Removing is not a disqualification: the row is kept, marked removed, so finished races
+    and results still show the driver; the scheduler and the races_per_driver auto-end check
+    ignore them. A race on track is left alone. Adding a removed driver clears the mark."""
+    if not dbsession.get(Meeting, meeting_id):
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    return {"races_generated": _apply_roster_changes(dbsession, meeting_id, body.add, body.remove)}
+
+
+@app.delete("/meetings/{meeting_id}/drivers/{driver_id}")
+def remove_driver_from_meeting(meeting_id: int, driver_id: int, dbsession: SessionDep):
+    """Take one driver out of a meeting (#142); see change_meeting_roster."""
+    md = dbsession.get(MeetingDriver, (meeting_id, driver_id))
+    if not md or md.removed:
+        raise HTTPException(status_code=404, detail="Driver is not in this meeting")
+    return {"races_generated": _apply_roster_changes(dbsession, meeting_id, [], [driver_id])}
 
 
 

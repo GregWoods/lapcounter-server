@@ -97,6 +97,7 @@ class MeetingDriver(SQLModel, table=True):
     driver_id: Optional[int] = Field(default=None, foreign_key="drivers.id", primary_key=True)
     driver_name: str    #Usually just first_name, but may include last_name initial if 2 drivers have the same first name
     #Note: when a driver is added to a meeting, driver_names for that meeting need to be recalculated
+    removed: bool = Field(default=False, sa_column_kwargs={"server_default": text("false")})  # #142: taken out of the meeting; history kept, never scheduled
 
 class MeetingCar(SQLModel, table=True):
     __tablename__ = "meeting_cars"

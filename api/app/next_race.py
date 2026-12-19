@@ -66,6 +66,7 @@ def get_drivers_for_next_race_sql(dbsession, race_session_id: int):
                 -- too: a driver in two meetings would otherwise appear twice, with every
                 -- count below doubled.
                 meeting_drivers md ON d.id = md.driver_id
+                    AND NOT md.removed   -- taken out of the meeting (#142): history kept, never scheduled
                     AND md.meeting_id = (SELECT meeting_id FROM sessions WHERE id = :session_id)
             LEFT JOIN
                 driver_races dr ON d.id = dr.driver_id
@@ -839,7 +840,8 @@ def recalculate_meeting_driver_names(dbsession, meeting_id: int):
     e.g. two drivers named Jake become 'Jake W' and 'Jake H'.
     """
     meeting_drivers = dbsession.exec(
-        select(MeetingDriver).where(MeetingDriver.meeting_id == meeting_id)
+        select(MeetingDriver).where(MeetingDriver.meeting_id == meeting_id,
+                                    MeetingDriver.removed == False)  # noqa: E712
     ).all()
     if not meeting_drivers:
         return
@@ -945,6 +947,47 @@ def save_pending_race(dbsession, setup, race_session):
     return load_pending_race(dbsession)
 
 
+def keep_queued_lanes(setup, old_lanes, avoid=None):
+    """Let each driver keep the lane they already had in this queue position (#142).
+
+    A rebuilt queue is planned from scratch, which shuffles lanes by the fairness rules even
+    for a race whose driver is unchanged and hasn't started. ``old_lanes`` is
+    ``{driver_id: lane}`` for the same position in the queue before the rebuild. A driver in
+    both, the best arrangement of the lanes this race uses is chosen: first never putting a
+    driver on ``avoid[driver]`` (the lane they have in the race just before, which #144 says
+    they must not repeat), then as many drivers as possible on their old lane, else the order
+    planned. Only ``lane_number`` moves. Mutates and returns ``setup``.
+    """
+    from itertools import permutations
+    avoid = avoid or {}
+    racing = [la for la in setup.lane_assignments if la.id != 0]
+    lanes_in_use = [la.lane_number for la in racing]
+
+    def cost(order):
+        # A repeat of the previous race's lane outweighs any number of moves.
+        return sum(100 * (avoid.get(la.id) == n) + (old_lanes.get(la.id) != n)
+                   for la, n in zip(racing, order))
+
+    # permutations() yields the planned order first, and min() keeps the first of equals.
+    best = min(permutations(lanes_in_use), key=cost)
+    for la, n in zip(racing, best):
+        la.lane_number = n
+    return setup
+
+
+def queued_lanes(dbsession, session_id):
+    """``[{driver_id: lane}, ...]``: each queued (NotStarted) race's lanes, in running order."""
+    races = dbsession.exec(
+        select(Race).where(Race.session_id == session_id, Race.state == 'NotStarted')
+        .order_by(Race.race_number, Race.id)
+    ).all()
+    out = []
+    for race in races:
+        out.append({dr.driver_id: dr.lane for dr in dbsession.exec(
+            select(DriverRace).where(DriverRace.race_id == race.id)).all()})
+    return out
+
+
 def remove_pending_races(dbsession, session_id):
     """Delete every NotStarted race (and its lineup) for a session — the whole queue.
 
@@ -1010,7 +1053,7 @@ def running_race_lineup(dbsession, session_id):
     ).all()]
 
 
-def build_session_schedule(race_session, drivers, lanes):
+def build_session_schedule(race_session, drivers, lanes, previous_lanes=()):
     """Compute the full *remaining* race schedule for a session as a list of
     NextRaceSetup, one per race, in running order.
 
@@ -1029,10 +1072,23 @@ def build_session_schedule(race_session, drivers, lanes):
     work = [d.model_copy() for d in drivers]
     by_id = {d.id: d for d in work}
 
-    if not race_session.races_per_driver:
-        return [assign_drivers_to_lanes(work, lanes)]
-
     schedule = []
+
+    def plan(selected):
+        # ``previous_lanes`` (see queued_lanes) keeps drivers on the lane they had at the
+        # same queue position (#142). Applied here, before the lanes are recorded, so every
+        # later race is planned against the lanes drivers really got (#144's no-repeat rule).
+        setup = assign_drivers_to_lanes(selected, lanes)
+        if len(schedule) < len(previous_lanes):
+            # last_lane is the lane each driver had in their previous race: from the DB for
+            # the first one, then kept current by record_race_on_lane() as races are planned.
+            keep_queued_lanes(setup, previous_lanes[len(schedule)],
+                              {d.id: d.last_lane for d in selected})
+        return setup
+
+    if not race_session.races_per_driver:
+        return [plan(work)]
+
     # Defensive cap: at most one race per driver-target plus a margin.
     max_races = len(work) * race_session.races_per_driver + 1
     for _ in range(max_races):
@@ -1040,7 +1096,7 @@ def build_session_schedule(race_session, drivers, lanes):
         selected, complete = select_balanced_race_drivers(race_session, work, lanes)
         if complete:
             break
-        setup = assign_drivers_to_lanes(selected, lanes)
+        setup = plan(selected)
         schedule.append(setup)
         for la in setup.lane_assignments:
             if la.id != 0:
@@ -1050,7 +1106,9 @@ def build_session_schedule(race_session, drivers, lanes):
 
 def save_session_schedule(dbsession, schedule, race_session):
     """Persist a list of NextRaceSetup as consecutively-numbered NotStarted races,
-    appended after any existing finished/running/queued races. Returns the count."""
+    appended after any existing finished/running/queued races. Returns the count.
+    ``previous_lanes`` (see queued_lanes) keeps drivers on the lanes they already had at the
+    same position in a queue being rebuilt."""
     lane_to_car = _lane_to_car_map(dbsession, race_session)
     start_number = _next_race_number(dbsession, race_session.id)
     for offset, setup in enumerate(schedule):
