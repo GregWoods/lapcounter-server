@@ -49,11 +49,14 @@ export default function RaceControl() {
     });
     const clientRef = useRef(null);
     const [editingCars, setEditingCars] = useState(false);
+    // Bumped on every lineup change, so the lineup panel re-reads it (Edit Cars, another tab).
+    const [lineupVersion, setLineupVersion] = useState(0);
 
     // Pull session / next-race details the MQTT race_state doesn't carry. Pending and
     // regen-status are read-only (races are pre-populated when a session starts); a 404
     // on pending just means no session is in progress, not that one should be created.
     const loadInfo = useCallback(async () => {
+        setLineupVersion(v => v + 1);
         try {
             const [pendingRes, meetingRes, regenRes, runningRes, laneCarsRes, carsRes] = await Promise.all([
                 fetch(`${API_URL}/races/pending/`),
@@ -515,7 +518,7 @@ export default function RaceControl() {
                 under way, nor once an orphaned one needs closing. */}
             {info.pendingRaceId && !lapdataRaceUnderWay && !['Orphaned', 'Connecting'].includes(state) && (
                 <NextLineup
-                    refreshKey={`${info.pendingRaceId}:${state}`}
+                    refreshKey={`${info.pendingRaceId}:${state}:${lineupVersion}`}
                     onChanged={() => { publish('reload_lineup'); loadInfo(); }}
                 />
             )}

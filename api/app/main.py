@@ -996,16 +996,18 @@ def remove_driver_from_meeting(meeting_id: int, driver_id: int, dbsession: Sessi
 
 @app.patch("/lanes/{lane_number}")
 def patch_lane(lane_number: int, update: LaneUpdate, dbsession: SessionDep):
+    refuse_during_start_lights()
     return set_lane_enabled(dbsession, lane_number, update.enabled)
 
 
 @app.delete("/races/pending/lanes/{lane_number}")
-def remove_driver_from_pending_lane(lane_number: int, dbsession: SessionDep):
+def remove_driver_from_pending_lane(lane_number: int, dbsession: SessionDep, driver_id: int | None = None):
+    refuse_during_start_lights()
     pending_race = find_pending_race(dbsession)
     if not pending_race:
         raise HTTPException(status_code=404, detail="No pending race")
     # Sit the driver out and refill the lane from the queue (#143).
-    sit_out_pending_lane(dbsession, pending_race, lane_number)
+    sit_out_pending_lane(dbsession, pending_race, lane_number, driver_id)
     return load_pending_race(dbsession)
 
 
@@ -1019,6 +1021,7 @@ def add_driver_to_pending_race(body: PendingRaceAddDriver, dbsession: SessionDep
 
 @app.patch("/races/pending/lanes/{lane_number}")
 def update_pending_race_lane_car(lane_number: int, update: LaneCarUpdate, dbsession: SessionDep):
+    refuse_during_start_lights()
     # NextRace's car picker. A car goes on a lane for the rest of the session, not just
     # this race (#111): the same change as RaceControl's Edit Cars.
     pending_race = find_pending_race(dbsession)

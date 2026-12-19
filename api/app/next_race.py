@@ -774,12 +774,26 @@ def fill_lane_from_queue(dbsession, pending_race, lane_number: int):
     race_session = dbsession.get(RaceSession, pending_race.session_id)
     quota = race_session.races_per_driver if race_session else None
 
+    # completed_races counts Finished races only, but a driver already in the races queued
+    # behind this one is spoken for: bringing them in here too would race them past their
+    # quota (and score an extra race's points).
+    queued_elsewhere = Counter()
+    if quota is not None:
+        other_ids = [r.id for r in dbsession.exec(
+            select(Race).where(Race.session_id == pending_race.session_id,
+                               Race.state.in_(['NotStarted', 'Running']),
+                               Race.id != pending_race.id)
+        ).all()]
+        if other_ids:
+            queued_elsewhere = Counter(dr.driver_id for dr in dbsession.exec(
+                select(DriverRace).where(DriverRace.race_id.in_(other_ids))).all())
+
     all_drivers = get_drivers_for_next_race_sql(dbsession, race_session_id=pending_race.session_id)
     candidates = [d for d in all_drivers
                   if not d.sit_out_next_race
                   and not d.disqualified
                   and d.id not in excluded
-                  and (quota is None or d.completed_races < quota)]
+                  and (quota is None or d.completed_races + queued_elsewhere[d.id] < quota)]
     if not candidates:
         return None
     level = [d for d in candidates if d.completed_races == candidates[0].completed_races]
@@ -795,7 +809,7 @@ def fill_lane_from_queue(dbsession, pending_race, lane_number: int):
     return next_driver.id
 
 
-def sit_out_pending_lane(dbsession, pending_race, lane_number: int):
+def sit_out_pending_lane(dbsession, pending_race, lane_number: int, driver_id: int | None = None):
     """Sit the driver on a lane out of the pending race and refill the lane (#143).
 
     Recorded as a withdrawal, so it counts as a skip toward max_sit_outs once the race
@@ -810,6 +824,10 @@ def sit_out_pending_lane(dbsession, pending_race, lane_number: int):
     ).first()
     if not driver_race:
         return
+    if driver_id is not None and driver_race.driver_id != driver_id:
+        # The operator's view is stale (a double click, another tab): who they meant to sit
+        # out is already gone, and sitting out whoever is there now would be a mistake.
+        raise HTTPException(status_code=409, detail="That lane's driver has changed. Check the lineup and try again.")
     sat_out_id = driver_race.driver_id
     dbsession.delete(driver_race)
     dbsession.commit()

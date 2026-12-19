@@ -13,6 +13,7 @@ import { carImageUrl, onCarImgError } from '../CarPicker/carImages.js';
 //                 lane is refilled from the queue by the API.
 // Every edit goes to the API, then `onChanged` tells lapdata to re-stage the race.
 export default function NextLineup({ refreshKey, onChanged }) {
+    const [busy, setBusy] = useState(false);
     const [lanes, setLanes] = useState(null);
     const [error, setError] = useState(null);
     const [carLane, setCarLane] = useState(null);
@@ -26,6 +27,8 @@ export default function NextLineup({ refreshKey, onChanged }) {
     useEffect(() => { load(); }, [load, refreshKey]);
 
     const edit = async (path, method, body, failure) => {
+        if (busy) return;
+        setBusy(true);
         try {
             const res = await fetch(`${API_URL}${path}`, {
                 method,
@@ -33,19 +36,23 @@ export default function NextLineup({ refreshKey, onChanged }) {
                 body: body ? JSON.stringify(body) : undefined,
             });
             if (!res.ok) throw new Error(res.status);
+            // null: the edit left the race with nobody, so it is gone. Not a failure.
             const data = await res.json();
-            setLanes(data.lane_assignments);
+            if (data) setLanes(data.lane_assignments);
+            else load();
             setError(null);
             onChanged?.();
         } catch {
             setError(failure);
+        } finally {
+            setBusy(false);
         }
     };
 
     const toggleLane = (l, enabled) =>
         edit(`/lanes/${l.lane_number}`, 'PATCH', { enabled }, `Couldn't turn lane ${l.lane_number} ${enabled ? 'on' : 'off'}.`);
     const sitOut = (l) =>
-        edit(`/races/pending/lanes/${l.lane_number}`, 'DELETE', null, `Couldn't sit ${l.driver_name} out.`);
+        edit(`/races/pending/lanes/${l.lane_number}?driver_id=${l.id}`, 'DELETE', null, `Couldn't sit ${l.driver_name} out.`);
     const pickCar = async (car) => {
         const lane = carLane;
         setCarLane(null);
@@ -76,6 +83,7 @@ export default function NextLineup({ refreshKey, onChanged }) {
                                         role="switch"
                                         aria-label={`Lane ${l.lane_number}`}
                                         checked={l.lane_enabled}
+                                        disabled={busy}
                                         onChange={(e) => toggleLane(l, e.target.checked)}
                                     />
                                     <span>{l.lane_number}</span>
@@ -95,7 +103,7 @@ export default function NextLineup({ refreshKey, onChanged }) {
                             <td>{l.driver_name || (l.lane_enabled ? '—' : 'Lane off')}</td>
                             <td>{l.id > 0 ? l.completed_races : ''}</td>
                             <td>
-                                <button className="rc-btn rc-btn--ghost" disabled={!(l.id > 0)} onClick={() => sitOut(l)}>
+                                <button className="rc-btn rc-btn--ghost" disabled={busy || !(l.id > 0)} onClick={() => sitOut(l)}>
                                     Sit out
                                 </button>
                             </td>
