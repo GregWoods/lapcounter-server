@@ -630,8 +630,8 @@ def generate_session_schedule(dbsession: SessionDep, race_session, previous_lane
     drivers = count_running_race(
         get_drivers_for_next_race_sql(dbsession, race_session_id=race_session.id),
         running_race_lineup(dbsession, race_session.id))
-    schedule = build_session_schedule(race_session, drivers, lanes)
-    return save_session_schedule(dbsession, schedule, race_session, previous_lanes)
+    schedule = build_session_schedule(race_session, drivers, lanes, previous_lanes)
+    return save_session_schedule(dbsession, schedule, race_session)
 
 
 @app.post("/sessions/start-next")
@@ -918,6 +918,9 @@ class RosterChanges(SQLModel):
 def _apply_roster_changes(dbsession, meeting_id: int, add: list, remove: list):
     """Add and remove drivers (#142), then rebuild the in-progress session's queue once.
     Returns races_generated, or None when nothing changed or no session is in progress."""
+    if race_state_subscriber.start_lights_running():
+        raise HTTPException(status_code=409,
+                            detail="A race is on its start lights. Wait for it to start, then apply.")
     changed = False
     for driver_id in remove:
         md = dbsession.get(MeetingDriver, (meeting_id, driver_id))
@@ -949,7 +952,11 @@ def _apply_roster_changes(dbsession, meeting_id: int, add: list, remove: list):
     ).first()
     if not race_session:
         return None
-    return rebuild_session_queue(dbsession, race_session)
+    generated = rebuild_session_queue(dbsession, race_session)
+    if generated == 0 and not running_race_lineup(dbsession, race_session.id):
+        # Nobody owes a race any more, and no race finishing will notice.
+        race_lifecycle.end_session_if_complete(dbsession, race_session)
+    return generated
 
 
 @app.post("/meetings/{meeting_id}/roster")

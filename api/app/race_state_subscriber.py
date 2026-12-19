@@ -27,6 +27,16 @@ logger = logging.getLogger('uvicorn.error')
 
 CLIENT_ID = 'api-race-state'
 
+# The last race_state seen, so a request can ask what lapdata is doing without a round
+# trip. None until the first message (the retained one arrives on connect).
+latest_state = None
+
+
+def start_lights_running():
+    """True while lapdata has a race armed. Such a race is still NotStarted in the DB, so
+    deleting the queue then would pull the race out from under the start lights."""
+    return bool(latest_state) and latest_state.get('state') == 'ArmedForStart'
+
 
 def _on_connect(client, engine, _flags, reason_code, _properties):
     logger.info(f"race_state subscriber connected to MQTT (rc={reason_code})")
@@ -51,6 +61,8 @@ def _on_message(_client, engine, msg):
     except json.JSONDecodeError:
         logger.warning(f"race_state subscriber: unparseable message {msg.payload!r}")
         return
+    global latest_state
+    latest_state = race_state
     try:
         with Session(engine) as dbsession:
             reconcile(dbsession, race_state)

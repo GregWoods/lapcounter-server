@@ -27,15 +27,21 @@ const Roster = () => {
     const base = `/m/${meeting.public_id}`;
 
     const load = async () => {
-        const [r, d] = await Promise.all([
-            fetch(`${API_URL}/meetings/${meeting.id}/drivers`),
-            fetch(`${API_URL}/drivers/`),
-        ]);
-        if (!r.ok || !d.ok) throw new Error('Could not load the drivers');
+        const r = await fetch(`${API_URL}/meetings/${meeting.id}/drivers`);
+        if (!r.ok) throw new Error('Could not load the drivers');
+        // /drivers/ returns at most 100 a page, so keep asking until a short page.
+        const everyone = [];
+        for (let offset = 0; ; offset += 100) {
+            const d = await fetch(`${API_URL}/drivers/?offset=${offset}&limit=100`);
+            if (!d.ok) throw new Error('Could not load the drivers');
+            const page = await d.json();
+            everyone.push(...page);
+            if (page.length < 100) break;
+        }
         const members = await r.json();
         const ids = new Set(members.map(m => m.driver_id));
         setRoster(members);
-        setOthers((await d.json()).filter(x => !ids.has(x.id))
+        setOthers(everyone.filter(x => !ids.has(x.id))
             .map(x => ({ driver_id: x.id, driver_name: `${x.first_name} ${x.last_name ?? ''}`.trim() }))
             .sort((a, b) => a.driver_name.localeCompare(b.driver_name)));
     };

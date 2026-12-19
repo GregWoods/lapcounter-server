@@ -268,16 +268,25 @@ def finish_race(dbsession: Session, race_id: int) -> bool:
     race.state = 'Finished'
     dbsession.add(race)
     dbsession.commit()
-    session = dbsession.get(RaceSession, race.session_id)
-    if session and session.races_per_driver:
-        target = session.races_per_driver
-        all_drivers = get_drivers_for_next_race_sql(dbsession, race_session_id=session.id)
-        eligible = [d for d in all_drivers
-                    if not d.sit_out_next_race and not d.disqualified and d.completed_races < target]
-        if not eligible:
-            session.state = 'Finished'
-            dbsession.add(session)
-            dbsession.commit()
-            # No NotStarted race may outlive a Finished session.
-            remove_pending_races(dbsession, session.id)
+    end_session_if_complete(dbsession, dbsession.get(RaceSession, race.session_id))
+    return True
+
+
+def end_session_if_complete(dbsession: Session, session) -> bool:
+    """The session auto-end: a session with a races_per_driver target ends once no active
+    driver is still short of it. Also called after a roster change (#142), since removing
+    the last driver who owed races completes the session with no race finishing."""
+    if not (session and session.races_per_driver and session.state != 'Finished'):
+        return False
+    target = session.races_per_driver
+    all_drivers = get_drivers_for_next_race_sql(dbsession, race_session_id=session.id)
+    eligible = [d for d in all_drivers
+                if not d.sit_out_next_race and not d.disqualified and d.completed_races < target]
+    if eligible:
+        return False
+    session.state = 'Finished'
+    dbsession.add(session)
+    dbsession.commit()
+    # No NotStarted race may outlive a Finished session.
+    remove_pending_races(dbsession, session.id)
     return True

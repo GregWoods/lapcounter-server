@@ -947,29 +947,31 @@ def save_pending_race(dbsession, setup, race_session):
     return load_pending_race(dbsession)
 
 
-def keep_queued_lanes(setup, old_lanes):
+def keep_queued_lanes(setup, old_lanes, avoid=None):
     """Let each driver keep the lane they already had in this queue position (#142).
 
     A rebuilt queue is planned from scratch, which shuffles lanes by the fairness rules even
     for a race whose driver is unchanged and hasn't started. ``old_lanes`` is
     ``{driver_id: lane}`` for the same position in the queue before the rebuild. A driver in
-    both keeps their old lane when it is one this race uses (so an enabled lane) and nobody
-    kept it first; everyone else shares out the lanes left, in the order planned. Only
-    ``lane_number`` moves. Mutates and returns ``setup``.
+    both, the best arrangement of the lanes this race uses is chosen: first never putting a
+    driver on ``avoid[driver]`` (the lane they have in the race just before, which #144 says
+    they must not repeat), then as many drivers as possible on their old lane, else the order
+    planned. Only ``lane_number`` moves. Mutates and returns ``setup``.
     """
+    from itertools import permutations
+    avoid = avoid or {}
     racing = [la for la in setup.lane_assignments if la.id != 0]
     lanes_in_use = [la.lane_number for la in racing]
-    taken, kept = set(), set()
-    for la in racing:
-        want = old_lanes.get(la.id)
-        if want in lanes_in_use and want not in taken:
-            taken.add(want)
-            la.lane_number = want
-            kept.add(la.id)
-    spare = iter(n for n in lanes_in_use if n not in taken)
-    for la in racing:
-        if la.id not in kept:
-            la.lane_number = next(spare)
+
+    def cost(order):
+        # A repeat of the previous race's lane outweighs any number of moves.
+        return sum(100 * (avoid.get(la.id) == n) + (old_lanes.get(la.id) != n)
+                   for la, n in zip(racing, order))
+
+    # permutations() yields the planned order first, and min() keeps the first of equals.
+    best = min(permutations(lanes_in_use), key=cost)
+    for la, n in zip(racing, best):
+        la.lane_number = n
     return setup
 
 
@@ -1051,7 +1053,11 @@ def running_race_lineup(dbsession, session_id):
     ).all()]
 
 
-def build_session_schedule(race_session, drivers, lanes):
+def _lanes_by_driver(setup):
+    return {la.id: la.lane_number for la in setup.lane_assignments if la.id != 0}
+
+
+def build_session_schedule(race_session, drivers, lanes, previous_lanes=()):
     """Compute the full *remaining* race schedule for a session as a list of
     NextRaceSetup, one per race, in running order.
 
@@ -1070,10 +1076,21 @@ def build_session_schedule(race_session, drivers, lanes):
     work = [d.model_copy() for d in drivers]
     by_id = {d.id: d for d in work}
 
-    if not race_session.races_per_driver:
-        return [assign_drivers_to_lanes(work, lanes)]
-
     schedule = []
+
+    def plan(selected):
+        # ``previous_lanes`` (see queued_lanes) keeps drivers on the lane they had at the
+        # same queue position (#142). Applied here, before the lanes are recorded, so every
+        # later race is planned against the lanes drivers really got (#144's no-repeat rule).
+        setup = assign_drivers_to_lanes(selected, lanes)
+        if len(schedule) < len(previous_lanes):
+            keep_queued_lanes(setup, previous_lanes[len(schedule)],
+                              _lanes_by_driver(schedule[-1]) if schedule else None)
+        return setup
+
+    if not race_session.races_per_driver:
+        return [plan(work)]
+
     # Defensive cap: at most one race per driver-target plus a margin.
     max_races = len(work) * race_session.races_per_driver + 1
     for _ in range(max_races):
@@ -1081,7 +1098,7 @@ def build_session_schedule(race_session, drivers, lanes):
         selected, complete = select_balanced_race_drivers(race_session, work, lanes)
         if complete:
             break
-        setup = assign_drivers_to_lanes(selected, lanes)
+        setup = plan(selected)
         schedule.append(setup)
         for la in setup.lane_assignments:
             if la.id != 0:
@@ -1089,7 +1106,7 @@ def build_session_schedule(race_session, drivers, lanes):
     return schedule
 
 
-def save_session_schedule(dbsession, schedule, race_session, previous_lanes=()):
+def save_session_schedule(dbsession, schedule, race_session):
     """Persist a list of NextRaceSetup as consecutively-numbered NotStarted races,
     appended after any existing finished/running/queued races. Returns the count.
     ``previous_lanes`` (see queued_lanes) keeps drivers on the lanes they already had at the
@@ -1097,7 +1114,5 @@ def save_session_schedule(dbsession, schedule, race_session, previous_lanes=()):
     lane_to_car = _lane_to_car_map(dbsession, race_session)
     start_number = _next_race_number(dbsession, race_session.id)
     for offset, setup in enumerate(schedule):
-        if offset < len(previous_lanes):
-            keep_queued_lanes(setup, previous_lanes[offset])
         _persist_race(dbsession, setup, race_session, start_number + offset, lane_to_car)
     return len(schedule)

@@ -413,3 +413,24 @@ def test_old_lane_not_used_by_this_race_is_not_forced():
 def test_no_previous_lanes_leaves_the_plan_alone():
     setup = keep_queued_lanes(_setup({1: 4, 2: 2}), {})
     assert _lanes(setup) == {1: 4, 2: 2}
+
+
+def test_rebuilt_schedule_never_repeats_a_lane_back_to_back(test_lanes):
+    """#142 review: keeping old lanes must be planned in, or a driver can land on the same
+    lane (the same car) in two races running (#144)."""
+    import random
+    lanes = [la.model_copy(update={'enabled': la.lane_number <= 3}) for la in test_lanes]
+    session = make_session(races_per_driver=4)
+
+    def fresh(n):
+        return [DriverWithLane(id=i, driver_name=f'D{i}', random_value=random.random()) for i in range(1, n + 1)]
+
+    def lanes_of(setup):
+        return {la.id: la.lane_number for la in setup.lane_assignments if la.id != 0}
+
+    for _ in range(100):
+        before = [lanes_of(s) for s in build_session_schedule(session, fresh(5), lanes)]
+        after = [lanes_of(s) for s in build_session_schedule(session, fresh(4), lanes, before)]
+        for prev, nxt in zip(after, after[1:]):
+            for driver, lane in nxt.items():
+                assert prev.get(driver) != lane
