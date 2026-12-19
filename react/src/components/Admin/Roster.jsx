@@ -60,11 +60,15 @@ const Roster = () => {
             });
             if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail || 'The change failed');
             const { races_generated } = await res.json();
-            // Tell an open RaceControl to re-fetch and lapdata to re-stage the head race,
-            // as NextRace does after a lineup edit.
+            // Tell an open RaceControl to re-fetch. A rebuilt queue has new race ids, so lapdata's
+            // staged race is no longer the head and would ignore reload_lineup: ask it to
+            // prepare the new head instead, as RaceControl does after regenerating. lapdata
+            // ignores prepare while a race is armed or under way.
             mqttClientRef.current?.publish('admin_update', JSON.stringify({
                 reason: 'roster_changed', meeting_id: meeting.id, sender: senderId.current }));
-            mqttClientRef.current?.publish('race_control', JSON.stringify({ command: 'reload_lineup' }));
+            if (races_generated != null) {
+                mqttClientRef.current?.publish('race_control', JSON.stringify({ command: 'prepare' }));
+            }
             setDone(races_generated != null
                 ? `Saved. The queue was rebuilt: ${races_generated} races.`
                 : 'Saved.');
