@@ -5,6 +5,7 @@ import Results from './components/Results/Results.jsx'
 import Register from './components/Register/Register.jsx'
 import Meetings from './components/Admin/Meetings.jsx'
 import Sessions from './components/Admin/Sessions.jsx'
+import Roster from './components/Admin/Roster.jsx'
 import Drivers from './components/Drivers/Drivers.jsx'
 import Cars from './components/Cars/Cars.jsx'
 import RaceControl from './components/RaceControl/RaceControl.jsx'
@@ -97,6 +98,7 @@ const router = createBrowserRouter([
                     }
                 },
             },
+            { path: "roster", element: <RequireAdmin><Roster /></RequireAdmin> },
             { path: "racecontrol", element: <RequireAdmin><RaceControl /></RequireAdmin> },
         {
             path: "currentrace",

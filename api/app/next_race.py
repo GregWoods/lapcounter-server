@@ -66,6 +66,7 @@ def get_drivers_for_next_race_sql(dbsession, race_session_id: int):
                 -- too: a driver in two meetings would otherwise appear twice, with every
                 -- count below doubled.
                 meeting_drivers md ON d.id = md.driver_id
+                    AND NOT md.removed   -- taken out of the meeting (#142): history kept, never scheduled
                     AND md.meeting_id = (SELECT meeting_id FROM sessions WHERE id = :session_id)
             LEFT JOIN
                 driver_races dr ON d.id = dr.driver_id
@@ -839,7 +840,8 @@ def recalculate_meeting_driver_names(dbsession, meeting_id: int):
     e.g. two drivers named Jake become 'Jake W' and 'Jake H'.
     """
     meeting_drivers = dbsession.exec(
-        select(MeetingDriver).where(MeetingDriver.meeting_id == meeting_id)
+        select(MeetingDriver).where(MeetingDriver.meeting_id == meeting_id,
+                                    MeetingDriver.removed == False)  # noqa: E712
     ).all()
     if not meeting_drivers:
         return

@@ -821,7 +821,8 @@ def search_drivers(q: str, dbsession: SessionDep) -> list[Driver]:
 def get_driver_meeting_ids(driver_id: int, dbsession: SessionDep) -> list[int]:
     """Return the meeting IDs the driver is registered for."""
     rows = dbsession.exec(
-        select(MeetingDriver.meeting_id).where(MeetingDriver.driver_id == driver_id)
+        select(MeetingDriver.meeting_id).where(MeetingDriver.driver_id == driver_id,
+                                               MeetingDriver.removed == False)  # noqa: E712
     ).all()
     return list(rows)
 
@@ -871,17 +872,63 @@ def add_driver_to_meeting(meeting_id: int, body: PendingRaceAddDriver, dbsession
             MeetingDriver.driver_id == body.driver_id,
         )
     ).first()
-    if existing:
+    if existing and not existing.removed:
         raise HTTPException(status_code=409, detail="Driver already registered for this meeting")
 
-    dbsession.add(MeetingDriver(
-        meeting_id=meeting_id,
-        driver_id=body.driver_id,
-        driver_name=driver.first_name,  # recalculated below
-    ))
+    if existing:
+        # Coming back after a removal (#142): the row, and so their history, is still here.
+        existing.removed = False
+        dbsession.add(existing)
+    else:
+        dbsession.add(MeetingDriver(
+            meeting_id=meeting_id,
+            driver_id=body.driver_id,
+            driver_name=driver.first_name,  # recalculated below
+        ))
     dbsession.commit()
     recalculate_meeting_driver_names(dbsession, meeting_id)
     return {"ok": True}
+
+
+@app.get("/meetings/{meeting_id}/drivers")
+def get_meeting_drivers(meeting_id: int, dbsession: SessionDep):
+    """The meeting's roster: every driver registered and not removed (#142)."""
+    if not dbsession.get(Meeting, meeting_id):
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    rows = dbsession.exec(
+        select(MeetingDriver, Driver)
+        .join(Driver, Driver.id == MeetingDriver.driver_id)
+        .where(MeetingDriver.meeting_id == meeting_id, MeetingDriver.removed == False)  # noqa: E712
+        .order_by(MeetingDriver.driver_name)
+    ).all()
+    return [{"driver_id": md.driver_id, "driver_name": md.driver_name,
+             "first_name": d.first_name, "last_name": d.last_name} for md, d in rows]
+
+
+@app.delete("/meetings/{meeting_id}/drivers/{driver_id}")
+def remove_driver_from_meeting(meeting_id: int, driver_id: int, dbsession: SessionDep):
+    """Take a driver out of a meeting (#142). Not a disqualification: no flag, nothing in
+    results. The row is kept, marked removed, so their finished races and results still show
+    their name; the scheduler (and so the races_per_driver auto-end check) ignores them. In
+    an in-progress session the queued races are rebuilt without them. Their Running race is
+    left alone. Returns races_generated, or null when no session needed rebuilding."""
+    md = dbsession.get(MeetingDriver, (meeting_id, driver_id))
+    if not md or md.removed:
+        raise HTTPException(status_code=404, detail="Driver is not in this meeting")
+    md.removed = True
+    dbsession.add(md)
+    dbsession.commit()
+    recalculate_meeting_driver_names(dbsession, meeting_id)
+
+    count = None
+    race_session = dbsession.exec(
+        select(RaceSession).where(RaceSession.meeting_id == meeting_id,
+                                  RaceSession.state == 'InProgress')
+    ).first()
+    if race_session:
+        remove_pending_races(dbsession, race_session.id)
+        count = generate_session_schedule(dbsession, race_session)
+    return {"races_generated": count}
 
 
 
