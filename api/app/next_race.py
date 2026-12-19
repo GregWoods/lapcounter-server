@@ -753,8 +753,8 @@ def set_driver_disqualified(dbsession, session_id: int, driver_id: int, disquali
 
 
 def has_quota_room(completed: int, queued_elsewhere: int, quota) -> bool:
-    """Can a driver take one more race? Finished races, plus the ones already queued or
-    running for them, plus this one, must not pass races_per_driver (None = no limit)."""
+    """Can a driver take one more race? Finished races, plus the ones running (or queued, if the caller counts them),
+    plus this one, must not pass races_per_driver (None = no limit)."""
     return quota is None or completed + queued_elsewhere < quota
 
 
@@ -780,14 +780,15 @@ def fill_lane_from_queue(dbsession, pending_race, lane_number: int):
     race_session = dbsession.get(RaceSession, pending_race.session_id)
     quota = race_session.races_per_driver if race_session else None
 
-    # completed_races counts Finished races only, but a driver already in the races queued
-    # behind this one is spoken for: bringing them in here too would race them past their
-    # quota (and score an extra race's points).
+    # completed_races counts Finished races only, so a driver on track now would look owed
+    # a race they are already running. The races queued behind this one are not counted:
+    # the caller re-plans them (rebuild_queue_behind_head), which takes this race off
+    # whoever is brought in.
     queued_elsewhere = Counter()
     if quota is not None:
         other_ids = [r.id for r in dbsession.exec(
             select(Race).where(Race.session_id == pending_race.session_id,
-                               Race.state.in_(['NotStarted', 'Running']),
+                               Race.state == 'Running',
                                Race.id != pending_race.id)
         ).all()]
         if other_ids:
@@ -839,6 +840,32 @@ def sit_out_pending_lane(dbsession, pending_race, lane_number: int, driver_id: i
     dbsession.commit()
     record_withdrawal(dbsession, pending_race.id, sat_out_id)
     fill_lane_from_queue(dbsession, pending_race, lane_number)
+    rebuild_queue_behind_head(dbsession, pending_race)
+
+
+def rebuild_queue_behind_head(dbsession, pending_race):
+    """Re-plan the races queued behind the head after the head was edited (#143).
+
+    A lane turned off, or a driver sat out, changes who still owes races and which lanes
+    exist, so the later races would otherwise keep a driver on a lane that is off (and
+    nobody on one turned on). The head is kept exactly as edited and counted as raced, so
+    its drivers aren't scheduled for it twice; everything behind it is regenerated, each
+    driver keeping the lane they had at the same place in the queue where possible (#142).
+    Sessions with no races_per_driver have no queue behind the head to rebuild.
+    """
+    race_session = dbsession.get(RaceSession, pending_race.session_id)
+    if not race_session or not race_session.races_per_driver:
+        return 0
+    previous = queued_lanes(dbsession, race_session.id)[1:]
+    remove_pending_races(dbsession, race_session.id, keep_race_id=pending_race.id)
+    head_lineup = [(dr.driver_id, dr.lane) for dr in dbsession.exec(
+        select(DriverRace).where(DriverRace.race_id == pending_race.id)).all()]
+    drivers = count_running_race(
+        get_drivers_for_next_race_sql(dbsession, race_session_id=race_session.id),
+        running_race_lineup(dbsession, race_session.id) + head_lineup)
+    lanes = dbsession.exec(select(Lane).order_by(Lane.lane_number)).all()
+    schedule = build_session_schedule(race_session, drivers, lanes, previous)
+    return save_session_schedule(dbsession, schedule, race_session)
 
 
 def set_lane_enabled(dbsession, lane_number: int, enabled: bool):
@@ -867,6 +894,7 @@ def set_lane_enabled(dbsession, lane_number: int, enabled: bool):
             dbsession.commit()
     else:
         fill_lane_from_queue(dbsession, pending_race, lane_number)
+    rebuild_queue_behind_head(dbsession, pending_race)
 
     return load_pending_race(dbsession)
 
@@ -1045,15 +1073,15 @@ def queued_lanes(dbsession, session_id):
     return out
 
 
-def remove_pending_races(dbsession, session_id):
+def remove_pending_races(dbsession, session_id, keep_race_id=None):
     """Delete every NotStarted race (and its lineup) for a session — the whole queue.
 
     Used when a session ends (no dangling pending race may survive a Finished session)
     and when regenerating the schedule after the driver roster changes.
     """
-    pending = dbsession.exec(
+    pending = [r for r in dbsession.exec(
         select(Race).where(Race.session_id == session_id, Race.state == 'NotStarted')
-    ).all()
+    ).all() if r.id != keep_race_id]
     for race in pending:
         for dr in dbsession.exec(
             select(DriverRace).where(DriverRace.race_id == race.id)
