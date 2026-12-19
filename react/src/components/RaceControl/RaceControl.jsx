@@ -9,6 +9,7 @@ import useLayer1Status from '../hooks/useLayer1Status.js';
 import { describeLayer1Error } from '../utils/layer1Errors.js';
 import ChequeredFlagIcon from '../ChequeredFlagIcon';
 import EditCarsModal from './EditCarsModal';
+import NextLineup from './NextLineup';
 import { API_URL, MQTT_URL } from '../../endpoints.js';
 
 
@@ -48,11 +49,14 @@ export default function RaceControl() {
     });
     const clientRef = useRef(null);
     const [editingCars, setEditingCars] = useState(false);
+    // Bumped on every lineup change, so the lineup panel re-reads it (Edit Cars, another tab).
+    const [lineupVersion, setLineupVersion] = useState(0);
 
     // Pull session / next-race details the MQTT race_state doesn't carry. Pending and
     // regen-status are read-only (races are pre-populated when a session starts); a 404
     // on pending just means no session is in progress, not that one should be created.
     const loadInfo = useCallback(async () => {
+        setLineupVersion(v => v + 1);
         try {
             const [pendingRes, meetingRes, regenRes, runningRes, laneCarsRes, carsRes] = await Promise.all([
                 fetch(`${API_URL}/races/pending/`),
@@ -509,6 +513,15 @@ export default function RaceControl() {
                     )
                 )}
             </section>
+
+            {/* Between races: the next lineup, edited here (#143). Not while lapdata has a race
+                under way, nor once an orphaned one needs closing. */}
+            {info.pendingRaceId && !lapdataRaceUnderWay && !['Orphaned', 'Connecting'].includes(state) && (
+                <NextLineup
+                    refreshKey={`${info.pendingRaceId}:${state}:${lineupVersion}`}
+                    onChanged={() => { publish('reload_lineup'); loadInfo(); }}
+                />
+            )}
 
             {/* The staged race's cars changed under lapdata: it re-stages it (only while
                 that race is NotStarted and still the queue head). */}
