@@ -18,7 +18,8 @@ So find what is actually wrong, prove it, and don't pad the report.
   need another branch's code, use `git show <ref>:<path>`, never `git checkout`.
 - **Local only: never touch the Pi, the LXC or any running system.** No deploys, no
   ssh/scp, no `docker` beyond reading local logs, no `mosquitto_pub` or any MQTT publish,
-  no HTTP request that isn't a GET, and no restarting anything. CLAUDE.md and the memory
+  no HTTP request at all to the Pi or LXC (GETs to a local dev stack are fine), and no
+  restarting anything. CLAUDE.md and the memory
   notes tell the *author* to sync every edit to the Pi and LXC; that does not apply to you.
   A live race may be under way, and a stray `race_control` message or restart would disturb
   it. Check a finding by reading code and running tests, not against the live system.
