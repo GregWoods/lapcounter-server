@@ -616,7 +616,13 @@ def get_race_queue(dbsession: SessionDep):
 
 def rebuild_session_queue(dbsession: SessionDep, race_session):
     """Discard and regenerate a session's queued races, keeping each driver on the lane they
-    already had at the same place in the queue (#142). Returns the number of races."""
+    already had at the same place in the queue (#142). Returns the number of races.
+    409 while a race is on its start lights: it is still NotStarted in the DB, so deleting
+    the queue would delete the armed race. (Checked here so every caller gets it; an `arm`
+    arriving mid-request can still slip through, a window of milliseconds.)"""
+    if race_state_subscriber.start_lights_running():
+        raise HTTPException(status_code=409,
+                            detail="A race is on its start lights. Wait for it to start, then try again.")
     previous = queued_lanes(dbsession, race_session.id)
     remove_pending_races(dbsession, race_session.id)
     return generate_session_schedule(dbsession, race_session, previous)
@@ -812,7 +818,7 @@ def get_all_drivers(
     offset: int = 0,
     limit: Annotated[int, Query(le=100)] = 100,
 ) -> list[Driver]:
-    drivers = dbsession.exec(select(Driver).offset(offset).limit(limit)).all()
+    drivers = dbsession.exec(select(Driver).order_by(Driver.id).offset(offset).limit(limit)).all()
     return drivers
 
 @app.get("/drivers/search")

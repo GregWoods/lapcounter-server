@@ -415,6 +415,18 @@ def test_no_previous_lanes_leaves_the_plan_alone():
     assert _lanes(setup) == {1: 4, 2: 2}
 
 
+def test_rebuilt_first_race_avoids_each_drivers_last_lane(test_lanes):
+    """Review of #152: the old queue head's lanes are not kept if a driver's last race (from
+    the DB) was on that lane."""
+    lanes = [la.model_copy(update={'enabled': la.lane_number <= 3}) for la in test_lanes]
+    drivers = [DriverWithLane(id=i, driver_name=f'D{i}', last_lane=i, completed_races=1) for i in (1, 2, 3)]
+    first = build_session_schedule(make_session(races_per_driver=2), drivers, lanes,
+                                   [{1: 1, 2: 2, 3: 3}])[0]
+    for la in first.lane_assignments:
+        if la.id:
+            assert la.lane_number != la.id
+
+
 def test_rebuilt_schedule_never_repeats_a_lane_back_to_back(test_lanes):
     """#142 review: keeping old lanes must be planned in, or a driver can land on the same
     lane (the same car) in two races running (#144)."""

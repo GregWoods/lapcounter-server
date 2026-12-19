@@ -1053,10 +1053,6 @@ def running_race_lineup(dbsession, session_id):
     ).all()]
 
 
-def _lanes_by_driver(setup):
-    return {la.id: la.lane_number for la in setup.lane_assignments if la.id != 0}
-
-
 def build_session_schedule(race_session, drivers, lanes, previous_lanes=()):
     """Compute the full *remaining* race schedule for a session as a list of
     NextRaceSetup, one per race, in running order.
@@ -1084,8 +1080,10 @@ def build_session_schedule(race_session, drivers, lanes, previous_lanes=()):
         # later race is planned against the lanes drivers really got (#144's no-repeat rule).
         setup = assign_drivers_to_lanes(selected, lanes)
         if len(schedule) < len(previous_lanes):
+            # last_lane is the lane each driver had in their previous race: from the DB for
+            # the first one, then kept current by record_race_on_lane() as races are planned.
             keep_queued_lanes(setup, previous_lanes[len(schedule)],
-                              _lanes_by_driver(schedule[-1]) if schedule else None)
+                              {d.id: d.last_lane for d in selected})
         return setup
 
     if not race_session.races_per_driver:
