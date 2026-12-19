@@ -350,3 +350,15 @@
     flex-direction: column;
     gap: 0.8em;
 }
+
+/* ── Next race lineup (#143) ── */
+.rc-lineup { margin: 1rem 2rem; }
+.rc-lineup h2 { font-size: 1.4rem; margin: 0 0 0.5rem; }
+.rc-lineup-table { width: 100%; border-collapse: collapse; font-size: 1.4rem; }
+.rc-lineup-table th { text-align: left; font-weight: normal; opacity: 0.6; padding: 0.25rem 0.75rem; }
+.rc-lineup-table td { padding: 0.35rem 0.75rem; border-left: 8px solid var(--lane-color, #666); vertical-align: middle; }
+.rc-lineup-table td + td { border-left: none; }
+.rc-lineup-off td { opacity: 0.45; }
+.rc-lineup-switch { display: flex; align-items: center; gap: 0.6rem; cursor: pointer; }
+.rc-lineup-switch input { width: 1.6rem; height: 1.6rem; }
+.rc-lineup-car { height: 3rem; cursor: pointer; }

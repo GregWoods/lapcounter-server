@@ -752,6 +752,71 @@ def set_driver_disqualified(dbsession, session_id: int, driver_id: int, disquali
     dbsession.commit()
 
 
+def fill_lane_from_queue(dbsession, pending_race, lane_number: int):
+    """Put the next driver in the queue on a free lane of the pending race (#143).
+
+    "The queue" is the balancer's order: fewest races first, then (among those level) the
+    driver this lane suits best (#144). Skipped: anyone already in the race, anyone sitting
+    the session or the next race out, anyone past their races_per_driver quota, and anyone
+    the operator withdrew from this very race (a driver sat out must not come straight
+    back into the lane they just left). Returns the driver_id placed, or None when nobody
+    is left, so the lane stays empty.
+    """
+    existing = dbsession.exec(
+        select(DriverRace).where(DriverRace.race_id == pending_race.id)
+    ).all()
+    if any(dr.lane == lane_number for dr in existing):
+        return None
+    excluded = {dr.driver_id for dr in existing}
+    excluded |= {w.driver_id for w in dbsession.exec(
+        select(RaceWithdrawal).where(RaceWithdrawal.race_id == pending_race.id)
+    ).all()}
+    race_session = dbsession.get(RaceSession, pending_race.session_id)
+    quota = race_session.races_per_driver if race_session else None
+
+    all_drivers = get_drivers_for_next_race_sql(dbsession, race_session_id=pending_race.session_id)
+    candidates = [d for d in all_drivers
+                  if not d.sit_out_next_race
+                  and not d.disqualified
+                  and d.id not in excluded
+                  and (quota is None or d.completed_races < quota)]
+    if not candidates:
+        return None
+    level = [d for d in candidates if d.completed_races == candidates[0].completed_races]
+    stats = lane_stats_with_running_race(dbsession, pending_race.session_id, level)
+    next_driver = min(level, key=lambda d: lane_cost(stats[d.id], lane_number))
+    dbsession.add(DriverRace(
+        driver_id=next_driver.id,
+        race_id=pending_race.id,
+        car_id=get_car_id_for_lane(dbsession, lane_number, race_session),
+        lane=lane_number,
+    ))
+    dbsession.commit()
+    return next_driver.id
+
+
+def sit_out_pending_lane(dbsession, pending_race, lane_number: int):
+    """Sit the driver on a lane out of the pending race and refill the lane (#143).
+
+    Recorded as a withdrawal, so it counts as a skip toward max_sit_outs once the race
+    finishes. The lane is then filled with the next driver in the queue who isn't sitting
+    out, rather than left empty for manual reassignment.
+    """
+    driver_race = dbsession.exec(
+        select(DriverRace).where(
+            DriverRace.race_id == pending_race.id,
+            DriverRace.lane == lane_number,
+        )
+    ).first()
+    if not driver_race:
+        return
+    sat_out_id = driver_race.driver_id
+    dbsession.delete(driver_race)
+    dbsession.commit()
+    record_withdrawal(dbsession, pending_race.id, sat_out_id)
+    fill_lane_from_queue(dbsession, pending_race, lane_number)
+
+
 def set_lane_enabled(dbsession, lane_number: int, enabled: bool):
     """Enable or disable a lane and update the pending race lineup accordingly."""
     lane = dbsession.get(Lane, lane_number)
@@ -777,38 +842,7 @@ def set_lane_enabled(dbsession, lane_number: int, enabled: bool):
             dbsession.delete(driver_race)
             dbsession.commit()
     else:
-        existing = dbsession.exec(
-            select(DriverRace).where(DriverRace.race_id == pending_race.id)
-        ).all()
-        assigned_ids = {dr.driver_id for dr in existing}
-        race_session = dbsession.get(RaceSession, pending_race.session_id)
-        quota = race_session.races_per_driver if race_session else None
-
-        all_drivers = get_drivers_for_next_race_sql(dbsession, race_session_id=pending_race.session_id)
-        candidates = [d for d in all_drivers
-                      if not d.sit_out_next_race
-                      and not d.disqualified
-                      and d.id not in assigned_ids
-                      and (quota is None or d.completed_races < quota)]
-        # The queue's next driver (fewest races); among those level with them, the one
-        # this lane suits best (#144).
-        next_driver = None
-        if candidates:
-            level = [d for d in candidates if d.completed_races == candidates[0].completed_races]
-            stats = lane_stats_with_running_race(dbsession, pending_race.session_id, level)
-            next_driver = min(level, key=lambda d: lane_cost(stats[d.id], lane_number))
-
-        if next_driver:
-            car_id = get_car_id_for_lane(dbsession, lane_number, race_session)
-            dbsession.add(DriverRace(
-                driver_id=next_driver.id,
-                race_id=pending_race.id,
-                car_id=car_id,
-                lane=lane_number,
-            ))
-            dbsession.commit()
-            # Auto-filling this driver back in cancels any withdrawal on this race.
-            clear_withdrawal(dbsession, pending_race.id, next_driver.id)
+        fill_lane_from_queue(dbsession, pending_race, lane_number)
 
     return load_pending_race(dbsession)
 

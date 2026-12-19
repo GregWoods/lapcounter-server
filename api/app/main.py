@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from settings import Settings
 from model import *
 from responsemodel import RaceSessionWithState, RaceSessionSummary
-from next_race import _build_race_setup, get_drivers_for_next_race_sql, assign_drivers_to_lanes, load_pending_race, load_current_race, find_pending_race, get_active_meeting, get_active_meeting_id, get_active_session, get_session_for_results, session_with_state, set_lane_enabled, add_driver_to_pending_lineup, recalculate_meeting_driver_names, select_balanced_race_drivers, compute_session_progress, load_race_queue, remove_pending_races, queued_lanes, build_session_schedule, save_session_schedule, record_withdrawal, clear_withdrawal, session_skip_counts, set_driver_disqualified, clear_session_withdrawals, count_running_race, running_race_lineup
+from next_race import _build_race_setup, get_drivers_for_next_race_sql, assign_drivers_to_lanes, load_pending_race, load_current_race, find_pending_race, get_active_meeting, get_active_meeting_id, get_active_session, get_session_for_results, session_with_state, set_lane_enabled, sit_out_pending_lane, add_driver_to_pending_lineup, recalculate_meeting_driver_names, select_balanced_race_drivers, compute_session_progress, load_race_queue, remove_pending_races, queued_lanes, build_session_schedule, save_session_schedule, record_withdrawal, clear_withdrawal, session_skip_counts, set_driver_disqualified, clear_session_withdrawals, count_running_race, running_race_lineup
 from next_race import set_session_lane_car, session_lane_cars
 from points import session_points_rows
 import app_settings
@@ -1004,19 +1004,8 @@ def remove_driver_from_pending_lane(lane_number: int, dbsession: SessionDep):
     pending_race = find_pending_race(dbsession)
     if not pending_race:
         raise HTTPException(status_code=404, detail="No pending race")
-    driver_race = dbsession.exec(
-        select(DriverRace).where(
-            DriverRace.race_id == pending_race.id,
-            DriverRace.lane == lane_number
-        )
-    ).first()
-    if driver_race:
-        driver_id = driver_race.driver_id
-        dbsession.delete(driver_race)
-        dbsession.commit()
-        # Removing a scheduled driver is an operator withdrawal: if this race runs
-        # without them it counts as a skip toward the session sit-out limit.
-        record_withdrawal(dbsession, pending_race.id, driver_id)
+    # Sit the driver out and refill the lane from the queue (#143).
+    sit_out_pending_lane(dbsession, pending_race, lane_number)
     return load_pending_race(dbsession)
 
 
