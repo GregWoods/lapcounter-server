@@ -614,15 +614,22 @@ def get_race_queue(dbsession: SessionDep):
     return load_race_queue(dbsession)
 
 
-def rebuild_session_queue(dbsession: SessionDep, race_session):
-    """Discard and regenerate a session's queued races, keeping each driver on the lane they
-    already had at the same place in the queue (#142). Returns the number of races.
-    409 while a race is on its start lights: it is still NotStarted in the DB, so deleting
-    the queue would delete the armed race. (Checked here so every caller gets it; an `arm`
-    arriving mid-request can still slip through, a window of milliseconds.)"""
+def refuse_during_start_lights():
+    """409 while a race is on its start lights. Such a race is still NotStarted in the DB,
+    so deleting the queue would delete it. Call this *before* any write, so a refusal
+    leaves nothing half done. (An `arm` arriving mid-request can still slip through, a
+    window of milliseconds.)"""
     if race_state_subscriber.start_lights_running():
         raise HTTPException(status_code=409,
                             detail="A race is on its start lights. Wait for it to start, then try again.")
+
+
+def rebuild_session_queue(dbsession: SessionDep, race_session):
+    """Discard and regenerate a session's queued races, keeping each driver on the lane they
+    already had at the same place in the queue (#142). Returns the number of races.
+    Also refuses during the start lights (see refuse_during_start_lights), as a backstop;
+    callers that write first must call that before their write."""
+    refuse_during_start_lights()
     previous = queued_lanes(dbsession, race_session.id)
     remove_pending_races(dbsession, race_session.id)
     return generate_session_schedule(dbsession, race_session, previous)
@@ -751,6 +758,7 @@ def disqualify_driver(session_id: int, driver_id: int, dbsession: SessionDep):
         raise HTTPException(status_code=404, detail="Session not found")
     if race_session.state != 'InProgress':
         raise HTTPException(status_code=409, detail="Can only disqualify from an in-progress session")
+    refuse_during_start_lights()
     set_driver_disqualified(dbsession, session_id, driver_id, True)
     count = rebuild_session_queue(dbsession, race_session)
     return {"races_generated": count}
@@ -765,6 +773,7 @@ def reinstate_driver(session_id: int, driver_id: int, dbsession: SessionDep):
         raise HTTPException(status_code=404, detail="Session not found")
     if race_session.state != 'InProgress':
         raise HTTPException(status_code=409, detail="Can only reinstate for an in-progress session")
+    refuse_during_start_lights()
     set_driver_disqualified(dbsession, session_id, driver_id, False)
     # A deliberate reinstate forgives past sit-outs, else the disqualify prompt fires again.
     clear_session_withdrawals(dbsession, session_id, driver_id)
@@ -924,9 +933,7 @@ class RosterChanges(SQLModel):
 def _apply_roster_changes(dbsession, meeting_id: int, add: list, remove: list):
     """Add and remove drivers (#142), then rebuild the in-progress session's queue once.
     Returns races_generated, or None when nothing changed or no session is in progress."""
-    if race_state_subscriber.start_lights_running():
-        raise HTTPException(status_code=409,
-                            detail="A race is on its start lights. Wait for it to start, then apply.")
+    refuse_during_start_lights()
     changed = False
     for driver_id in remove:
         md = dbsession.get(MeetingDriver, (meeting_id, driver_id))
