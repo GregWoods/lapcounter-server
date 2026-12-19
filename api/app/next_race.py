@@ -439,6 +439,13 @@ def load_pending_race(dbsession):
     # Stale race with no lineup (e.g. from sample data) — delete and recalculate
     if not has_lineup:
         session_id = pending_race.session_id
+        # An operator can sit out a race's only driver (#143): its withdrawal rows
+        # reference the race, so they go first. The race never ran, so the skip isn't kept.
+        for w in dbsession.exec(
+            select(RaceWithdrawal).where(RaceWithdrawal.race_id == pending_race.id)
+        ).all():
+            dbsession.delete(w)
+        dbsession.flush()  # no ORM relationship, so the unit of work wouldn't order these
         dbsession.delete(pending_race)
         dbsession.commit()
         renumber_session_races(dbsession, session_id)

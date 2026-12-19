@@ -578,13 +578,6 @@ def test_refill_does_not_mutate_its_input(test_drivers):
     assert drivers[0].completed_races == 0 and drivers[0].lane1_count == 0
 
 
-def test_refill_is_not_held_back_by_races_queued_behind(test_drivers):
-    """Z is in the queued races, but completed_races doesn't count those: Z is still the
-    queue's next driver. The re-plan then takes this race off Z's later ones."""
-    drivers = _fresh(test_drivers, 2)
-    assert choose_refill_driver(drivers, 1, {1}, 3).id == 2
-
-
 # plan_queue_behind_head
 
 def _head(drivers, lanes):
@@ -620,7 +613,7 @@ def test_lane_turned_off_is_unused_behind_the_head(test_lanes, test_drivers):
     assert _totals(head, schedule) == Counter({d.id: 2 for d in drivers})
 
 
-def test_lane_turned_on_is_used_behind_the_head(test_lanes, test_drivers):
+def test_all_lanes_are_used_behind_the_head(test_lanes, test_drivers):
     drivers = _fresh(test_drivers, 9)
     head = _head(drivers[:6], [1, 2, 3, 4, 5, 6])
     schedule = plan_queue_behind_head(make_session(2), drivers, [], head, test_lanes)

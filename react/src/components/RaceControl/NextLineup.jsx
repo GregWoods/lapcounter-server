@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_URL } from '../../endpoints.js';
 import CarPicker from '../CarPicker/CarPicker';
 import { carImageUrl, onCarImgError } from '../CarPicker/carImages.js';
@@ -14,6 +14,7 @@ import { carImageUrl, onCarImgError } from '../CarPicker/carImages.js';
 // Every edit goes to the API, then `onChanged` tells lapdata to re-stage the race.
 export default function NextLineup({ refreshKey, onChanged }) {
     const [busy, setBusy] = useState(false);
+    const inFlight = useRef(false);  // exact, unlike `busy`, which two clicks in one frame both read as false
     const [lanes, setLanes] = useState(null);
     const [error, setError] = useState(null);
     const [carLane, setCarLane] = useState(null);
@@ -27,7 +28,8 @@ export default function NextLineup({ refreshKey, onChanged }) {
     useEffect(() => { load(); }, [load, refreshKey]);
 
     const edit = async (path, method, body, failure) => {
-        if (busy) return;
+        if (inFlight.current) return;
+        inFlight.current = true;
         setBusy(true);
         try {
             const res = await fetch(`${API_URL}${path}`, {
@@ -50,6 +52,7 @@ export default function NextLineup({ refreshKey, onChanged }) {
             setError(/^\d+$/.test(e.message) ? failure : e.message);
             load();
         } finally {
+            inFlight.current = false;
             setBusy(false);
         }
     };
