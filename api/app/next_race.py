@@ -947,6 +947,45 @@ def save_pending_race(dbsession, setup, race_session):
     return load_pending_race(dbsession)
 
 
+def keep_queued_lanes(setup, old_lanes):
+    """Let each driver keep the lane they already had in this queue position (#142).
+
+    A rebuilt queue is planned from scratch, which shuffles lanes by the fairness rules even
+    for a race whose driver is unchanged and hasn't started. ``old_lanes`` is
+    ``{driver_id: lane}`` for the same position in the queue before the rebuild. A driver in
+    both keeps their old lane when it is one this race uses (so an enabled lane) and nobody
+    kept it first; everyone else shares out the lanes left, in the order planned. Only
+    ``lane_number`` moves. Mutates and returns ``setup``.
+    """
+    racing = [la for la in setup.lane_assignments if la.id != 0]
+    lanes_in_use = [la.lane_number for la in racing]
+    taken, kept = set(), set()
+    for la in racing:
+        want = old_lanes.get(la.id)
+        if want in lanes_in_use and want not in taken:
+            taken.add(want)
+            la.lane_number = want
+            kept.add(la.id)
+    spare = iter(n for n in lanes_in_use if n not in taken)
+    for la in racing:
+        if la.id not in kept:
+            la.lane_number = next(spare)
+    return setup
+
+
+def queued_lanes(dbsession, session_id):
+    """``[{driver_id: lane}, ...]``: each queued (NotStarted) race's lanes, in running order."""
+    races = dbsession.exec(
+        select(Race).where(Race.session_id == session_id, Race.state == 'NotStarted')
+        .order_by(Race.race_number, Race.id)
+    ).all()
+    out = []
+    for race in races:
+        out.append({dr.driver_id: dr.lane for dr in dbsession.exec(
+            select(DriverRace).where(DriverRace.race_id == race.id)).all()})
+    return out
+
+
 def remove_pending_races(dbsession, session_id):
     """Delete every NotStarted race (and its lineup) for a session — the whole queue.
 
@@ -1050,11 +1089,15 @@ def build_session_schedule(race_session, drivers, lanes):
     return schedule
 
 
-def save_session_schedule(dbsession, schedule, race_session):
+def save_session_schedule(dbsession, schedule, race_session, previous_lanes=()):
     """Persist a list of NextRaceSetup as consecutively-numbered NotStarted races,
-    appended after any existing finished/running/queued races. Returns the count."""
+    appended after any existing finished/running/queued races. Returns the count.
+    ``previous_lanes`` (see queued_lanes) keeps drivers on the lanes they already had at the
+    same position in a queue being rebuilt."""
     lane_to_car = _lane_to_car_map(dbsession, race_session)
     start_number = _next_race_number(dbsession, race_session.id)
     for offset, setup in enumerate(schedule):
+        if offset < len(previous_lanes):
+            keep_queued_lanes(setup, previous_lanes[offset])
         _persist_race(dbsession, setup, race_session, start_number + offset, lane_to_car)
     return len(schedule)

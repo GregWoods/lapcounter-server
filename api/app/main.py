@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from settings import Settings
 from model import *
 from responsemodel import RaceSessionWithState, RaceSessionSummary
-from next_race import _build_race_setup, get_drivers_for_next_race_sql, assign_drivers_to_lanes, load_pending_race, load_current_race, save_pending_race, find_pending_race, get_active_meeting, get_active_meeting_id, get_active_session, get_session_for_results, session_with_state, set_lane_enabled, add_driver_to_pending_lineup, recalculate_meeting_driver_names, select_balanced_race_drivers, compute_session_progress, load_race_queue, remove_pending_races, build_session_schedule, save_session_schedule, record_withdrawal, clear_withdrawal, session_skip_counts, set_driver_disqualified, clear_session_withdrawals, count_running_race, running_race_lineup
+from next_race import _build_race_setup, get_drivers_for_next_race_sql, assign_drivers_to_lanes, load_pending_race, load_current_race, save_pending_race, find_pending_race, get_active_meeting, get_active_meeting_id, get_active_session, get_session_for_results, session_with_state, set_lane_enabled, add_driver_to_pending_lineup, recalculate_meeting_driver_names, select_balanced_race_drivers, compute_session_progress, load_race_queue, remove_pending_races, queued_lanes, build_session_schedule, save_session_schedule, record_withdrawal, clear_withdrawal, session_skip_counts, set_driver_disqualified, clear_session_withdrawals, count_running_race, running_race_lineup
 from next_race import set_session_lane_car, session_lane_cars
 from points import session_points_rows
 import app_settings
@@ -614,7 +614,15 @@ def get_race_queue(dbsession: SessionDep):
     return load_race_queue(dbsession)
 
 
-def generate_session_schedule(dbsession: SessionDep, race_session):
+def rebuild_session_queue(dbsession: SessionDep, race_session):
+    """Discard and regenerate a session's queued races, keeping each driver on the lane they
+    already had at the same place in the queue (#142). Returns the number of races."""
+    previous = queued_lanes(dbsession, race_session.id)
+    remove_pending_races(dbsession, race_session.id)
+    return generate_session_schedule(dbsession, race_session, previous)
+
+
+def generate_session_schedule(dbsession: SessionDep, race_session, previous_lanes=()):
     """Pre-populate (or top up) a session's race queue: compute the full balanced
     schedule for every outstanding race and persist them as NotStarted races. Assumes
     any stale queue has already been cleared. Returns the number of races created."""
@@ -623,7 +631,7 @@ def generate_session_schedule(dbsession: SessionDep, race_session):
         get_drivers_for_next_race_sql(dbsession, race_session_id=race_session.id),
         running_race_lineup(dbsession, race_session.id))
     schedule = build_session_schedule(race_session, drivers, lanes)
-    return save_session_schedule(dbsession, schedule, race_session)
+    return save_session_schedule(dbsession, schedule, race_session, previous_lanes)
 
 
 @app.post("/sessions/start-next")
@@ -723,8 +731,7 @@ def regenerate_session_races(session_id: int, dbsession: SessionDep):
         raise HTTPException(status_code=404, detail="Session not found")
     if race_session.state != 'InProgress':
         raise HTTPException(status_code=409, detail="Can only regenerate races for an in-progress session")
-    remove_pending_races(dbsession, session_id)
-    count = generate_session_schedule(dbsession, race_session)
+    count = rebuild_session_queue(dbsession, race_session)
     return {"races_generated": count}
 
 
@@ -739,8 +746,7 @@ def disqualify_driver(session_id: int, driver_id: int, dbsession: SessionDep):
     if race_session.state != 'InProgress':
         raise HTTPException(status_code=409, detail="Can only disqualify from an in-progress session")
     set_driver_disqualified(dbsession, session_id, driver_id, True)
-    remove_pending_races(dbsession, session_id)
-    count = generate_session_schedule(dbsession, race_session)
+    count = rebuild_session_queue(dbsession, race_session)
     return {"races_generated": count}
 
 
@@ -756,8 +762,7 @@ def reinstate_driver(session_id: int, driver_id: int, dbsession: SessionDep):
     set_driver_disqualified(dbsession, session_id, driver_id, False)
     # A deliberate reinstate forgives past sit-outs, else the disqualify prompt fires again.
     clear_session_withdrawals(dbsession, session_id, driver_id)
-    remove_pending_races(dbsession, session_id)
-    count = generate_session_schedule(dbsession, race_session)
+    count = rebuild_session_queue(dbsession, race_session)
     return {"races_generated": count}
 
 
@@ -944,8 +949,7 @@ def _apply_roster_changes(dbsession, meeting_id: int, add: list, remove: list):
     ).first()
     if not race_session:
         return None
-    remove_pending_races(dbsession, race_session.id)
-    return generate_session_schedule(dbsession, race_session)
+    return rebuild_session_queue(dbsession, race_session)
 
 
 @app.post("/meetings/{meeting_id}/roster")

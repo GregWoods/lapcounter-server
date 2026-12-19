@@ -5,6 +5,7 @@ from next_race import (
     select_balanced_race_drivers,
     build_session_schedule,
     count_running_race,
+    keep_queued_lanes,
 )
 from model import Lane, RaceSession
 from responsemodel import DriverWithLane
@@ -378,3 +379,37 @@ def test_full_schedule_gives_every_driver_every_lane_once(test_lanes, test_drive
     for driver in drivers:
         used = [lane_of(setup, driver.id) for setup in schedule]
         assert sorted(used) == [1, 2, 3, 4, 5, 6], f"driver {driver.id} lanes: {used}"
+
+
+# --- keep_queued_lanes (#142): a rebuilt queue mustn't shuffle drivers who haven't moved ---
+
+def _setup(lane_by_driver):
+    from responsemodel import NextRaceSetup
+    slots = [DriverWithLane(id=d, lane_number=n) for d, n in lane_by_driver.items()]
+    return NextRaceSetup(lane_assignments=slots, other_drivers=[])
+
+
+def _lanes(setup):
+    return {la.id: la.lane_number for la in setup.lane_assignments}
+
+
+def test_drivers_keep_their_old_lanes():
+    setup = keep_queued_lanes(_setup({1: 1, 2: 2, 3: 3}), {1: 3, 2: 1, 3: 2})
+    assert _lanes(setup) == {1: 3, 2: 1, 3: 2}
+
+
+def test_new_driver_takes_the_lane_left_by_a_removed_one():
+    # Driver 2 was removed and 9 added: 1 and 3 stay put, 9 gets the freed lane.
+    setup = keep_queued_lanes(_setup({1: 1, 9: 2, 3: 3}), {1: 3, 2: 1, 3: 2})
+    assert _lanes(setup) == {1: 3, 3: 2, 9: 1}
+
+
+def test_old_lane_not_used_by_this_race_is_not_forced():
+    # Lane 5 isn't one of this race's lanes (e.g. since disabled), so driver 1 is re-planned.
+    setup = keep_queued_lanes(_setup({1: 1, 2: 2}), {1: 5, 2: 2})
+    assert _lanes(setup) == {1: 1, 2: 2}
+
+
+def test_no_previous_lanes_leaves_the_plan_alone():
+    setup = keep_queued_lanes(_setup({1: 4, 2: 2}), {})
+    assert _lanes(setup) == {1: 4, 2: 2}
