@@ -352,13 +352,17 @@
 }
 
 /* ── Next race lineup (#143) ── */
-.rc-lineup { margin: 1rem 2rem; }
-.rc-lineup h2 { font-size: 1.4rem; margin: 0 0 0.5rem; }
-.rc-lineup-table { width: 100%; border-collapse: collapse; font-size: 1.4rem; }
-.rc-lineup-table th { text-align: left; font-weight: normal; opacity: 0.6; padding: 0.25rem 0.75rem; }
-.rc-lineup-table td { padding: 0.35rem 0.75rem; border-left: 8px solid var(--lane-color, #666); vertical-align: middle; }
+/* The lineup table. Sized in em like the rest of this page (the TV root's rem is far
+   too big on a phone), with no side margin so it fits the 540px column. */
+.rc-lineup { margin: 1em 0; }
+.rc-lineup h2 { font-size: 1.15em; margin: 0 0 0.5em; }
+.rc-lineup-table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+.rc-lineup-table th { text-align: left; font-weight: normal; opacity: 0.6; padding: 0.25em 0.4em; }
+.rc-lineup-table td { padding: 0.35em 0.4em; border-left: 0.4em solid var(--lane-color, #666); vertical-align: middle; }
 .rc-lineup-table td + td { border-left: none; }
 .rc-lineup-off td { opacity: 0.45; }
-.rc-lineup-switch { display: flex; align-items: center; gap: 0.6rem; cursor: pointer; }
-.rc-lineup-switch input { width: 1.6rem; height: 1.6rem; }
-.rc-lineup-car { height: 3rem; cursor: pointer; }
+.rc-lineup-switch { display: flex; align-items: center; gap: 0.4em; cursor: pointer; }
+.rc-lineup-switch input { width: 1.3em; height: 1.3em; }
+.rc-lineup-car { height: 2.2em; cursor: pointer; }
+/* Sit out is a small button in the last column, not a full-width action button. */
+.rc-lineup-table .rc-btn { width: auto; font-size: 0.9em; padding: 0.4em 0.7em; white-space: nowrap; }
