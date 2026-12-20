@@ -705,3 +705,10 @@ def test_laggard_sets_the_number_of_races_so_the_tail_is_not_tiny(test_drivers):
     assert max(sizes) - min(sizes) <= 1, sizes
     appearances = Counter(la.id for s in schedule for la in s.lane_assignments if la.id != 0)
     assert all(appearances[d.id] == 6 - n for d, n in zip(drivers, done))
+
+
+def test_races_needed_counts_the_driver_who_owes_most():
+    from next_race import races_needed
+    assert races_needed(25, 5, 6) == 6   # 25 seats fit in 5 races, but one driver owes 6
+    assert races_needed(25, 5, 4) == 5
+    assert races_needed(0, 5, 0) == 0
