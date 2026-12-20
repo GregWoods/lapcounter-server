@@ -365,19 +365,25 @@
 .rc-lineup-table td:first-child { padding-left: 1.1em; }
 /* The first cell (switch and lane number) is the lane's strong colour, the one the race
    screens use for the emphasised name; the rest of the row is the pale one. */
-.rc-lineup-table .driver1 td:first-child { background-color: rgb(155, 0, 0); color: #fff; }
-.rc-lineup-table .driver2 td:first-child { background-color: rgb(10, 102, 2); color: #fff; }
-.rc-lineup-table .driver3 td:first-child { background-color: rgb(8, 0, 155); color: #fff; }
-.rc-lineup-table .driver4 td:first-child { background-color: rgb(255, 224, 51); color: #000; }
-.rc-lineup-table .driver5 td:first-child { background-color: rgb(201, 122, 4); color: #fff; }
-.rc-lineup-table .driver6 td:first-child { background-color: #fff; color: #000; }
+.rc-lineup-table .driver1 { --lane-strong: rgb(155, 0, 0); --lane-pale: rgb(255, 206, 206); }
+.rc-lineup-table .driver1 td:first-child { background-color: var(--lane-strong); color: #fff; }
+.rc-lineup-table .driver2 { --lane-strong: rgb(10, 102, 2); --lane-pale: rgb(198, 253, 200); }
+.rc-lineup-table .driver2 td:first-child { background-color: var(--lane-strong); color: #fff; }
+.rc-lineup-table .driver3 { --lane-strong: rgb(8, 0, 155); --lane-pale: rgb(198, 200, 255); }
+.rc-lineup-table .driver3 td:first-child { background-color: var(--lane-strong); color: #fff; }
+.rc-lineup-table .driver4 { --lane-strong: rgb(255, 224, 51); --lane-pale: rgb(254, 255, 173); }
+.rc-lineup-table .driver4 td:first-child { background-color: var(--lane-strong); color: #000; }
+.rc-lineup-table .driver5 { --lane-strong: rgb(201, 122, 4); --lane-pale: rgb(252, 193, 138); }
+.rc-lineup-table .driver5 td:first-child { background-color: var(--lane-strong); color: #fff; }
+.rc-lineup-table .driver6 { --lane-strong: #fff; --lane-pale: rgb(185, 185, 185); }
+.rc-lineup-table .driver6 td:first-child { background-color: var(--lane-strong); color: #000; }
 /* Driver takes every spare pixel; Raced and Sit out hug the right edge. */
 .rc-lineup-table th:nth-child(3), .rc-lineup-table td:nth-child(3) { width: 100%; }
 .rc-lineup-table th:nth-child(4), .rc-lineup-table td:nth-child(4) { text-align: right; }
 .rc-lineup-off td { opacity: 0.45; }
 .rc-lineup-switch { display: flex; align-items: center; gap: 0.4em; cursor: pointer; }
-/* A slide toggle (a real checkbox underneath, so it keeps its role and keyboard use).
-   Neutral grey off, green on, so it shows on every lane colour. */
+/* A slide toggle (a real checkbox underneath, so it keeps its role and keyboard use) in the
+   lane's colours: on is the pale colour with a strong knob, off a dark track with a pale knob. */
 .rc-lineup-switch input {
     appearance: none;
     -webkit-appearance: none;
@@ -386,8 +392,8 @@
     width: 2.6em;
     height: 1.45em;
     border-radius: 999px;
-    border: 2px solid rgba(0, 0, 0, 0.55);
-    background: #8a8f96;
+    border: 2px solid rgba(0, 0, 0, 0.6);
+    background: rgba(0, 0, 0, 0.35);
     cursor: pointer;
     transition: background 0.15s;
 }
@@ -399,13 +405,13 @@
     width: 1em;
     height: 1em;
     border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+    background: var(--lane-pale);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
     transform: translateY(-50%);
-    transition: left 0.15s;
+    transition: left 0.15s, background 0.15s;
 }
-.rc-lineup-switch input:checked { background: #1f9d3a; }
-.rc-lineup-switch input:checked::after { left: calc(100% - 1.12em); }
+.rc-lineup-switch input:checked { background: var(--lane-pale); }
+.rc-lineup-switch input:checked::after { left: calc(100% - 1.12em); background: var(--lane-strong); }
 .rc-lineup-switch input:disabled { opacity: 0.6; cursor: default; }
 .rc-lineup-switch input:focus-visible { outline: 3px solid #4d8dff; outline-offset: 2px; }
 .rc-lineup-car { height: 2.2em; cursor: pointer; }
