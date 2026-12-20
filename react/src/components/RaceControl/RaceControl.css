@@ -376,7 +376,38 @@
 .rc-lineup-table th:nth-child(4), .rc-lineup-table td:nth-child(4) { text-align: right; }
 .rc-lineup-off td { opacity: 0.45; }
 .rc-lineup-switch { display: flex; align-items: center; gap: 0.4em; cursor: pointer; }
-.rc-lineup-switch input { width: 1.3em; height: 1.3em; }
+/* A slide toggle (a real checkbox underneath, so it keeps its role and keyboard use).
+   Neutral grey off, green on, so it shows on every lane colour. */
+.rc-lineup-switch input {
+    appearance: none;
+    -webkit-appearance: none;
+    margin: 0;
+    position: relative;
+    width: 2.6em;
+    height: 1.45em;
+    border-radius: 999px;
+    border: 2px solid rgba(0, 0, 0, 0.55);
+    background: #8a8f96;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+.rc-lineup-switch input::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 0.12em;
+    width: 1em;
+    height: 1em;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+    transform: translateY(-50%);
+    transition: left 0.15s;
+}
+.rc-lineup-switch input:checked { background: #1f9d3a; }
+.rc-lineup-switch input:checked::after { left: calc(100% - 1.12em); }
+.rc-lineup-switch input:disabled { opacity: 0.6; cursor: default; }
+.rc-lineup-switch input:focus-visible { outline: 3px solid #4d8dff; outline-offset: 2px; }
 .rc-lineup-car { height: 2.2em; cursor: pointer; }
 /* Sit out is a small button in the last column, not a full-width action button. */
 .rc-lineup-table .rc-btn { width: auto; font-size: 0.9em; padding: 0.4em 0.7em; white-space: nowrap; }

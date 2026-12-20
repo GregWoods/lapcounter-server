@@ -79,7 +79,7 @@ export default function NextLineup({ refreshKey, onChanged }) {
             {error && <div className="rc-modal-error">{error}</div>}
             <table className="rc-lineup-table">
                 <thead>
-                    <tr><th>Lane</th><th>Car</th><th>Driver</th><th>Raced</th><th /></tr>
+                    <tr><th /><th>Car</th><th>Driver</th><th>Raced</th><th /></tr>
                 </thead>
                 <tbody>
                     {lanes.map(l => (
@@ -94,7 +94,6 @@ export default function NextLineup({ refreshKey, onChanged }) {
                                         disabled={busy}
                                         onChange={(e) => toggleLane(l, e.target.checked)}
                                     />
-                                    <span>{l.lane_number}</span>
                                 </label>
                             </td>
                             <td>
