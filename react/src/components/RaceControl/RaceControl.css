@@ -418,7 +418,8 @@
 .rc-lineup-other td { background: #23272d; }
 .rc-lineup-table .rc-lineup-other .rc-btn--ghost { color: #f0f0f0; border-color: rgba(255, 255, 255, 0.5); }
 /* The last column is as wide as its widest button (Available), so the others sit at its right edge. */
-.rc-lineup-table td:last-child { text-align: right; padding-right: 0.3em; }
+.rc-lineup-table td:last-child { padding-right: 0.3em; }
+.rc-lineup-table td:last-child .rc-btn { margin-left: auto; }  /* the button is a block box: text-align can't move it */
 .rc-lineup-actions { display: flex; gap: 0.4em; justify-content: flex-end; }
 .rc-lineup-table .rc-btn { width: auto; font-size: 0.9em; padding: 0.4em 0.7em; white-space: nowrap; }
 /* A staged sit-out: struck through and dimmed until Re-assign applies it (or Undo). */
