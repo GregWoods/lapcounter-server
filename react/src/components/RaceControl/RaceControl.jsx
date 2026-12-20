@@ -51,6 +51,9 @@ export default function RaceControl() {
     const [editingCars, setEditingCars] = useState(false);
     // Bumped on every lineup change, so the lineup panel re-reads it (Edit Cars, another tab).
     const [lineupVersion, setLineupVersion] = useState(0);
+    // Sit-outs staged in the lineup but not yet re-assigned: lapdata still has the old lineup,
+    // so nothing may start from it until they are applied or undone.
+    const [lineupPending, setLineupPending] = useState(0);
 
     // Pull session / next-race details the MQTT race_state doesn't carry. Pending and
     // regen-status are read-only (races are pre-populated when a session starts); a 404
@@ -477,10 +480,10 @@ export default function RaceControl() {
 
                 {state === 'NotStarted' && (
                     <>
-                        <button className="rc-btn rc-btn--start" onClick={startRace}>
+                        <button className="rc-btn rc-btn--start" disabled={lineupPending > 0} onClick={startRace}>
                             <Play size={32} /> Start Race
                         </button>
-                        <button className="rc-btn rc-btn--ghost" onClick={nextRace}>
+                        <button className="rc-btn rc-btn--ghost" disabled={lineupPending > 0} onClick={nextRace}>
                             Reload Lineup
                         </button>
                     </>
@@ -490,7 +493,7 @@ export default function RaceControl() {
                     next session, or report completion. */}
                 {!live && !['Yellow', 'SafetyCar', 'Paused', 'NotStarted', 'Orphaned', 'Connecting', 'Abandoned'].includes(state) && (
                     info.pendingRaceId ? (
-                        <button className="rc-btn rc-btn--next" onClick={nextRace}>
+                        <button className="rc-btn rc-btn--next" disabled={lineupPending > 0} onClick={nextRace}>
                             <Flag size={32} /> Next Race
                         </button>
                     ) : info.nextSessionAvailable ? (
@@ -520,6 +523,7 @@ export default function RaceControl() {
                 <NextLineup
                     refreshKey={`${info.pendingRaceId}:${state}:${lineupVersion}`}
                     onChanged={() => { publish('reload_lineup'); loadInfo(); }}
+                    onPendingChange={setLineupPending}
                 />
             )}
 

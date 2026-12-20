@@ -160,6 +160,7 @@
 }
 
 .rc-btn:active { filter: brightness(0.85); }
+.rc-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .rc-btn--start { background: #128a2b; }
 .rc-btn--next { background: #1a7fd4; }
@@ -415,5 +416,9 @@
 .rc-lineup-car { height: 2.2em; cursor: pointer; }
 /* Sit out is a small button in the last column, not a full-width action button. */
 .rc-lineup-table .rc-btn { width: auto; font-size: 0.9em; padding: 0.4em 0.7em; white-space: nowrap; }
+/* A staged sit-out: struck through and dimmed until Re-assign applies it (or Undo). */
+.rc-lineup-struck td:nth-child(3), .rc-lineup-struck td:nth-child(4) { opacity: 0.6; }
+.rc-lineup-struck s { text-decoration-thickness: 0.12em; }
+.rc-lineup-reassign { width: auto; margin: 0 0.9em 0.6em; font-size: 1.1em; padding: 0.6em 1em; }
 /* The ghost button's grey is for the dark page; the rows are pale. */
 .rc-lineup-table .rc-btn--ghost { color: #1a1a1a; border-color: rgba(0, 0, 0, 0.55); }

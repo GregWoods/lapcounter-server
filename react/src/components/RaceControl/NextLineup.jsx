@@ -13,12 +13,16 @@ import '../LapCounter/DriverColors.css';  // .driverN: the same lane colours as 
 //   Sit out     - the driver misses this race (a skip toward the sit-out limit) and the
 //                 lane is refilled from the queue by the API.
 // Every edit goes to the API, then `onChanged` tells lapdata to re-stage the race.
-export default function NextLineup({ refreshKey, onChanged }) {
+export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
     const [busy, setBusy] = useState(false);
     const inFlight = useRef(false);  // exact, unlike `busy`, which two clicks in one frame both read as false
     const [lanes, setLanes] = useState(null);
     const [error, setError] = useState(null);
     const [carLane, setCarLane] = useState(null);
+    // Sit-outs staged but not yet applied: lane number -> the driver_id struck from it. Nothing
+    // reaches the API (or lapdata) until Re-assign, so a slip can be undone and nobody is
+    // pushed down the queue by accident.
+    const [struck, setStruck] = useState({});
 
     const load = useCallback(() => {
         fetch(`${API_URL}/races/pending/`)
@@ -28,8 +32,23 @@ export default function NextLineup({ refreshKey, onChanged }) {
     }, []);
     useEffect(() => { load(); }, [load, refreshKey]);
 
+    // A struck driver who is no longer on that lane (the lineup changed under us) is dropped.
+    useEffect(() => {
+        if (!lanes) return;
+        setStruck(prev => {
+            const kept = Object.entries(prev).filter(([lane, id]) =>
+                lanes.some(l => l.lane_number === Number(lane) && l.id === id));
+            return kept.length === Object.keys(prev).length ? prev : Object.fromEntries(kept);
+        });
+    }, [lanes]);
+
+    // Tell RaceControl, which keeps Start / Next Race locked while any are pending.
+    const pending = Object.keys(struck).length;
+    useEffect(() => { onPendingChange?.(pending); }, [pending, onPendingChange]);
+    useEffect(() => () => onPendingChange?.(0), [onPendingChange]);
+
     const edit = async (path, method, body, failure) => {
-        if (inFlight.current) return;
+        if (inFlight.current) return false;
         inFlight.current = true;
         setBusy(true);
         try {
@@ -48,10 +67,12 @@ export default function NextLineup({ refreshKey, onChanged }) {
             else load();
             setError(null);
             onChanged?.();
+            return true;
         } catch (e) {
             // The lineup moved under us (another tab): show the server's reason and re-read.
             setError(/^\d+$/.test(e.message) ? failure : e.message);
             load();
+            return false;
         } finally {
             inFlight.current = false;
             setBusy(false);
@@ -60,8 +81,23 @@ export default function NextLineup({ refreshKey, onChanged }) {
 
     const toggleLane = (l, enabled) =>
         edit(`/lanes/${l.lane_number}`, 'PATCH', { enabled }, `Couldn't turn lane ${l.lane_number} ${enabled ? 'on' : 'off'}.`);
-    const sitOut = (l) =>
-        edit(`/races/pending/lanes/${l.lane_number}?driver_id=${l.id}`, 'DELETE', null, `Couldn't sit ${l.driver_name} out.`);
+    const toggleStruck = (l) => setStruck(prev => {
+        const next = { ...prev };
+        if (next[l.lane_number] === l.id) delete next[l.lane_number];
+        else next[l.lane_number] = l.id;
+        return next;
+    });
+    // Applies every staged sit-out, one at a time (each refills its lane from the queue).
+    // One that fails stays struck, with the reason shown, so it can be retried or undone.
+    const reassign = async () => {
+        for (const l of lanes) {
+            if (struck[l.lane_number] !== l.id) continue;
+            const ok = await edit(`/races/pending/lanes/${l.lane_number}?driver_id=${l.id}`, 'DELETE', null,
+                `Couldn't sit ${l.driver_name} out.`);
+            if (!ok) return;
+            setStruck(prev => { const next = { ...prev }; delete next[l.lane_number]; return next; });
+        }
+    };
     const pickCar = async (car) => {
         const lane = carLane;
         setCarLane(null);
@@ -77,13 +113,18 @@ export default function NextLineup({ refreshKey, onChanged }) {
         <section className="rc-lineup">
             <h2>Next race lineup</h2>
             {error && <div className="rc-modal-error">{error}</div>}
+            {pending > 0 && (
+                <button className="rc-btn rc-btn--regen rc-lineup-reassign" disabled={busy} onClick={reassign}>
+                    Re-assign {pending === 1 ? 'the empty lane' : `${pending} empty lanes`}
+                </button>
+            )}
             <table className="rc-lineup-table">
                 <thead>
                     <tr><th /><th>Car</th><th>Driver</th><th>Raced</th><th /></tr>
                 </thead>
                 <tbody>
                     {lanes.map(l => (
-                        <tr key={l.lane_number} className={`driver${l.lane_number}${l.lane_enabled ? '' : ' rc-lineup-off'}`}>
+                        <tr key={l.lane_number} className={`driver${l.lane_number}${l.lane_enabled ? '' : ' rc-lineup-off'}${struck[l.lane_number] === l.id ? ' rc-lineup-struck' : ''}`}>
                             <td>
                                 <label className="rc-lineup-switch">
                                     <input
@@ -107,11 +148,15 @@ export default function NextLineup({ refreshKey, onChanged }) {
                                     />
                                 )}
                             </td>
-                            <td>{l.driver_name || (l.lane_enabled ? '—' : 'Lane off')}</td>
+                            <td>
+                                {struck[l.lane_number] === l.id
+                                    ? <s>{l.driver_name}</s>
+                                    : (l.driver_name || (l.lane_enabled ? '—' : 'Lane off'))}
+                            </td>
                             <td>{l.id > 0 ? l.completed_races : ''}</td>
                             <td>
-                                <button className="rc-btn rc-btn--ghost" disabled={busy || !(l.id > 0)} onClick={() => sitOut(l)}>
-                                    Sit out
+                                <button className="rc-btn rc-btn--ghost" disabled={busy || !(l.id > 0)} onClick={() => toggleStruck(l)}>
+                                    {struck[l.lane_number] === l.id ? 'Undo' : 'Sit out'}
                                 </button>
                             </td>
                         </tr>
