@@ -9,7 +9,7 @@ import '../LapCounter/DriverColors.css';  // .driverN: the same lane colours as 
 // Shown between races, so the operator sees who is up next as soon as a race ends:
 //   lane switch - off sends that lane's driver back to the top of the queue; on brings the
 //                 queue's next driver in. "The queue" is the balancer's order.
-//   car         - swaps the car on a lane for the rest of the session (same as Edit Cars).
+//   car         - swaps the car on a lane for the rest of the session.
 //   Sit out     - the driver misses this race (a skip toward the sit-out limit) and the
 //                 lane is refilled from the queue by the API.
 // Every edit goes to the API, then `onChanged` tells lapdata to re-stage the race.

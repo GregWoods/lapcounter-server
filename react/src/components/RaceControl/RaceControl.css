@@ -185,12 +185,6 @@
     padding: 0.8em;
 }
 
-/* Quieter than Reload Lineup: it sits above the main buttons on every screen. */
-.rc-btn--editcars {
-    font-size: 0.95em;
-    padding: 0.6em;
-}
-
 /* ── Edit Cars (full screen, inherits .rc-page's em sizing) ──────── */
 
 .rc-modal {

@@ -8,7 +8,6 @@ import useLapdataAlive from '../hooks/useLapdataAlive.js';
 import useLayer1Status from '../hooks/useLayer1Status.js';
 import { describeLayer1Error } from '../utils/layer1Errors.js';
 import ChequeredFlagIcon from '../ChequeredFlagIcon';
-import EditCarsModal from './EditCarsModal';
 import NextLineup from './NextLineup';
 import { API_URL, MQTT_URL } from '../../endpoints.js';
 
@@ -48,8 +47,7 @@ export default function RaceControl() {
         noCars: false, lanesWithoutCar: [],
     });
     const clientRef = useRef(null);
-    const [editingCars, setEditingCars] = useState(false);
-    // Bumped on every lineup change, so the lineup panel re-reads it (Edit Cars, another tab).
+    // Bumped on every lineup change, so the lineup panel re-reads it (a car change, another tab).
     const [lineupVersion, setLineupVersion] = useState(0);
     // Sit-outs staged in the lineup but not yet re-assigned: lapdata still has the old lineup,
     // so nothing may start from it until they are applied or undone.
@@ -279,9 +277,6 @@ export default function RaceControl() {
     // whatever is next as usual.
     const endOrphanedRace = () => publish('end', { race_id: orphanedRaceId, source: 'racecontrol' });
 
-    // Stable, since EditCarsModal re-binds its Escape handler whenever it changes.
-    const closeEditCars = useCallback(() => setEditingCars(false), []);
-
     // "Next Session": begin the next NotStarted session and pre-populate its queue.
     const nextSession = async () => { await apiPost('/sessions/start-next'); await loadInfo(); };
 
@@ -377,9 +372,8 @@ export default function RaceControl() {
                 <div className="rc-regen-banner">
                     <span>
                         Lane{info.lanesWithoutCar.length === 1 ? '' : 's'} {info.lanesWithoutCar.join(', ')}
-                        {' '}{info.lanesWithoutCar.length === 1 ? 'has' : 'have'} no car.
+                        {' '}{info.lanesWithoutCar.length === 1 ? 'has' : 'have'} no car: tap its picture in the lineup.
                     </span>
-                    <button className="rc-btn rc-btn--regen" onClick={() => setEditingCars(true)}>Edit Cars</button>
                 </div>
             ))}
 
@@ -407,13 +401,6 @@ export default function RaceControl() {
 
 
             <section className="rc-actions">
-                {/* Any time there's a session to race: a change only reaches queued races. */}
-                {(info.sessionInProgress || info.nextSessionAvailable) && (
-                    <button className="rc-btn rc-btn--ghost rc-btn--editcars" onClick={() => setEditingCars(true)}>
-                        Edit Cars
-                    </button>
-                )}
-
                 {state === 'Connecting' && <p className="rc-connecting">Connecting…</p>}
 
                 {live && (
@@ -571,9 +558,6 @@ export default function RaceControl() {
                 </div>
             )}
 
-            {editingCars && (
-                <EditCarsModal onClose={closeEditCars} onChanged={() => { publish('reload_lineup'); loadInfo(); }} />
-            )}
         </div>
     );
 }
