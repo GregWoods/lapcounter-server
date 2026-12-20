@@ -18,7 +18,7 @@ export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
     const inFlight = useRef(false);  // exact, unlike `busy`, which two clicks in one frame both read as false
     const [lanes, setLanes] = useState(null);
     const [canFill, setCanFill] = useState(false);  // the API: an empty lane the queue could fill
-    const [touched, setTouched] = useState(false);  // the operator changed who is available
+    const [emptied, setEmptied] = useState([]);  // lanes a Re-assign left with nobody in them
     const [others, setOthers] = useState([]);  // drivers not in the race, in the balancer's order
     const [error, setError] = useState(null);
     const [carLane, setCarLane] = useState(null);
@@ -70,7 +70,7 @@ export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
             else load();
             setError(null);
             onChanged?.();
-            return true;
+            return data ?? true;
         } catch (e) {
             // The lineup moved under us (another tab): show the server's reason and re-read.
             setError(/^\d+$/.test(e.message) ? failure : e.message);
@@ -98,15 +98,16 @@ export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
             const ok = await edit(`/races/pending/lanes/${l.lane_number}?driver_id=${l.id}`, 'DELETE', null,
                 `Couldn't sit ${l.driver_name} out.`);
             if (!ok) return;
+            // Nobody was left to refill it: remember, so the fill button can be offered later.
+            const now = ok.lane_assignments?.find(a => a.lane_number === l.lane_number);
+            if (now && !(now.id > 0)) setEmptied(prev => [...prev, l.lane_number]);
             setStruck(prev => { const next = { ...prev }; delete next[l.lane_number]; return next; });
         }
     };
-    const toggleSatOut = async (d) => {
-        if (await edit(`/races/pending/withdrawals/${d.id}`, d.sat_out_of_race ? 'DELETE' : 'POST', null,
-            `Couldn't change ${d.driver_name}.`)) setTouched(true);
-    };
+    const toggleSatOut = (d) => edit(`/races/pending/withdrawals/${d.id}`, d.sat_out_of_race ? 'DELETE' : 'POST', null,
+        `Couldn't change ${d.driver_name}.`);
     const fillEmpty = async () => {
-        if (await edit('/races/pending/fill', 'POST', null, "Couldn't fill the empty lane.")) setTouched(false);
+        if (await edit('/races/pending/fill', 'POST', null, "Couldn't fill the empty lane.")) setEmptied([]);
     };
     const pickCar = async (car) => {
         const lane = carLane;
@@ -117,10 +118,9 @@ export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
     const closeCarPicker = useCallback(() => setCarLane(null), []);
 
     if (!lanes) return null;
-    const freeLane = lanes.some(l => l.lane_enabled && !(l.id > 0));
-    // Only when a lane has been emptied by the operator (a sit-out here, or a driver made
-    // available again), not on a race the plan made short on purpose.
-    const showFill = canFill && freeLane && (touched || others.some(d => d.sat_out_of_race));
+    // Only for a lane the operator emptied (a Re-assign found nobody), not a race the plan
+    // made short on purpose, where pulling someone forward would undo the plan.
+    const showFill = canFill && emptied.some(n => lanes.some(l => l.lane_number === n && l.lane_enabled && !(l.id > 0)));
     const picking = lanes.find(l => l.lane_number === carLane);
 
     return (

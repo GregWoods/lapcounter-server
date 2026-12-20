@@ -555,9 +555,14 @@ def _build_race_setup(dbsession, race):
     for d in other_drivers:
         d.sat_out_of_race = d.id in withdrawn
     taken = {dr.lane for dr in driver_races}
-    can_fill = race.state == 'NotStarted' and any(
-        l.enabled and l.lane_number not in taken and refill_candidate(dbsession, race, l.lane_number)
-        for l in lanes_list)
+    # Whether anyone could take a free lane doesn't depend on which lane (that only picks
+    # among candidates), so ask once, with the drivers already loaded.
+    free_lane = next((l.lane_number for l in lanes_list if l.enabled and l.lane_number not in taken), None)
+    can_fill = (race.state == 'NotStarted' and free_lane is not None
+                and choose_refill_driver(
+                    all_drivers, free_lane, assigned_driver_ids | withdrawn,
+                    race_session.races_per_driver,
+                    running_race_lineup(dbsession, race.session_id)) is not None)
 
     count_first_crossing = race_session.start_grid == 'InFrontOfLine'
 
