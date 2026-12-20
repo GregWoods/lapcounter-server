@@ -303,7 +303,11 @@ def select_balanced_race_drivers(race_session, drivers, lanes):
 
     L = max(1, len([l for l in lanes if l.enabled]))
     remaining_slots = sum(R - d.completed_races for d in active_under)
-    remaining_races = math.ceil(remaining_slots / L)
+    # Never fewer races than the most any one driver still owes: they can only race once per
+    # race. Counting slots alone left a driver 1 race short after the others were done, and a
+    # tiny final race to give it to them.
+    most_owed = max(R - d.completed_races for d in active_under)
+    remaining_races = max(math.ceil(remaining_slots / L), most_owed)
     size = math.ceil(remaining_slots / remaining_races)
     size = min(size, len(active_under), L)
     return active_under[:size], False

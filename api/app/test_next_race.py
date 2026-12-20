@@ -686,3 +686,22 @@ def test_planning_does_not_mutate_the_drivers(test_lanes, test_drivers):
     head = _head(drivers[:6], [1, 2, 3, 4, 5, 6])
     plan_queue_behind_head(make_session(2), drivers, [], head, test_lanes)
     assert all(d.completed_races == 0 and d.lane1_count == 0 for d in drivers)
+
+
+def test_laggard_sets_the_number_of_races_so_the_tail_is_not_tiny(test_drivers):
+    """One driver far behind (a long sit-out) owes 6 races, so at least 6 races are needed.
+    Sizing by slots alone (25 over 5 lanes = 5 races) left a 4-race and then a 1-driver
+    final race; the fewest races must be max(ceil(slots / lanes), most any driver owes), and
+    they must stay level: 5,4,4,4,4,4."""
+    lanes = [Lane(lane_number=n, color='c', enabled=True) for n in range(1, 6)]
+    done = [0, 1, 1, 4, 4, 4, 5, 5, 5]
+    drivers = test_drivers[:9]
+    for d, n in zip(drivers, done):
+        d.completed_races = n
+    schedule = build_session_schedule(make_session(races_per_driver=6), drivers, lanes)
+
+    sizes = [sum(1 for la in s.lane_assignments if la.id != 0) for s in schedule]
+    assert len(schedule) == 6
+    assert max(sizes) - min(sizes) <= 1, sizes
+    appearances = Counter(la.id for s in schedule for la in s.lane_assignments if la.id != 0)
+    assert all(appearances[d.id] == 6 - n for d, n in zip(drivers, done))
