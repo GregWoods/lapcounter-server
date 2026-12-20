@@ -182,7 +182,7 @@ export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
                     ))}
                     {others.length > 0 && (
                         <>
-                            <tr className="rc-lineup-subhead"><th colSpan={5}>Other drivers</th></tr>
+                            <tr className="rc-lineup-subhead"><th colSpan={4}>Other drivers</th><th>Available</th></tr>
                             {others.map(d => (
                                 <tr key={`o${d.id}`} className="rc-lineup-other">
                                     <td />
@@ -190,11 +190,16 @@ export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
                                     <td>{d.sat_out_of_race ? <s>{d.driver_name}</s> : d.driver_name}</td>
                                     <td>{d.completed_races}</td>
                                     <td>
-                                        <div className="rc-lineup-actions">
-                                            <button className="rc-btn rc-btn--ghost" disabled={busy} onClick={() => toggleSatOut(d)}>
-                                                {d.sat_out_of_race ? 'Available' : 'Sit out'}
-                                            </button>
-                                        </div>
+                                        <label className="rc-lineup-switch">
+                                            <input
+                                                type="checkbox"
+                                                role="switch"
+                                                aria-label={`${d.driver_name} available`}
+                                                checked={!d.sat_out_of_race}
+                                                disabled={busy}
+                                                onChange={() => toggleSatOut(d)}
+                                            />
+                                        </label>
                                     </td>
                                 </tr>
                             ))}

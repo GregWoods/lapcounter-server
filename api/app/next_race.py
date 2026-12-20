@@ -549,7 +549,8 @@ def _build_race_setup(dbsession, race):
         lane_assignments.append(dwl)
 
     other_drivers = [d for d in all_drivers if d.id not in assigned_driver_ids]
-    other_drivers.sort(key=lambda d: d.completed_races)
+    # Ties by name, so a row doesn't jump when its availability is toggled.
+    other_drivers.sort(key=lambda d: (d.completed_races, d.driver_name or ''))
     withdrawn = {w.driver_id for w in dbsession.exec(
         select(RaceWithdrawal).where(RaceWithdrawal.race_id == race.id)).all()}
     for d in other_drivers:
