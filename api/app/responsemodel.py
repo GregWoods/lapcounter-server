@@ -132,6 +132,7 @@ class NextRaceSetup(SQLModel):
     replaces_race_id: Optional[int] = None
     session_number: Optional[int] = None  # 1-based ordinal of the session within its meeting
     count_first_crossing: bool = False
+    can_fill: bool = False  # an empty enabled lane has someone the queue would put on it
     lane_assignments: list[DriverWithLane] = []
     other_drivers: list[DriverWithLane] = []
     session_races_done: int = 0

@@ -122,7 +122,7 @@ def car_picture_url(request: Request, picture: Optional[str]) -> str:
 
 @app.get("/api/cars")
 def get_cars(dbsession: SessionDep, request: Request):
-    """The cars a picker offers (RaceControl's Edit Cars, NextRace): every car not retired,
+    """The cars a picker offers (RaceControl's lineup, NextRace): every car not retired,
     photo or not. Cars without a photo used to be left out, so a car added without one
     could never be put on a lane."""
     cars = dbsession.exec(select(Car).where(Car.retired == False).order_by(Car.name)).all()  # noqa: E712
@@ -257,12 +257,12 @@ def update_car(car_id: int, car_in: CarIn, dbsession: SessionDep, request: Reque
             del fields[required]
     if fields.get("retired") and not car.retired:
         # Retiring only hides a car from the pickers: it would carry on racing on its lane,
-        # recorded in every race, while Edit Cars could no longer offer it back.
+        # recorded in every race, while the car picker could no longer offer it back.
         lanes = _active_session_lanes_with_car(dbsession, car.id)
         if lanes:
             raise HTTPException(status_code=409, detail=(
                 f"{car.name} is on lane {', '.join(map(str, lanes))} this session: put another car "
-                f"there first (Race Control, Edit Cars), then retire it."))
+                f"there first (tap its picture in Race Control's lineup), then retire it."))
     for key, value in fields.items():
         setattr(car, key, value)
     dbsession.add(car)
@@ -1031,6 +1031,8 @@ def withdraw_driver_from_pending_race(driver_id: int, dbsession: SessionDep):
     pending_race = find_pending_race(dbsession)
     if not pending_race:
         raise HTTPException(status_code=404, detail="No pending race")
+    if not any(d.id == driver_id for d in get_drivers_for_next_race_sql(dbsession, race_session_id=pending_race.session_id)):
+        raise HTTPException(status_code=404, detail="Driver not found in this session")
     if dbsession.exec(select(DriverRace).where(DriverRace.race_id == pending_race.id,
                                                DriverRace.driver_id == driver_id)).first():
         raise HTTPException(status_code=409, detail="That driver is in the lineup. Sit them out there.")
@@ -1056,7 +1058,8 @@ def fill_pending_empty_lanes(dbsession: SessionDep):
     pending_race = find_pending_race(dbsession)
     if not pending_race:
         raise HTTPException(status_code=404, detail="No pending race")
-    fill_empty_lanes(dbsession, pending_race)
+    if not fill_empty_lanes(dbsession, pending_race):
+        raise HTTPException(status_code=409, detail="Nobody is available for the empty lane (everyone is racing, sat out or has done their races).")
     return load_pending_race(dbsession)
 
 
@@ -1064,7 +1067,7 @@ def fill_pending_empty_lanes(dbsession: SessionDep):
 def update_pending_race_lane_car(lane_number: int, update: LaneCarUpdate, dbsession: SessionDep):
     refuse_during_start_lights()
     # RaceControl's lineup car picker. A car goes on a lane for the rest of the session, not just
-    # this race (#111): the same change as RaceControl's Edit Cars.
+    # this race (#111): the same change as RaceControl's lineup car picker.
     pending_race = find_pending_race(dbsession)
     if not pending_race:
         raise HTTPException(status_code=404, detail="No pending race")

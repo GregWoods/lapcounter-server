@@ -185,7 +185,7 @@
     padding: 0.8em;
 }
 
-/* ── Edit Cars (full screen, inherits .rc-page's em sizing) ──────── */
+/* ── Full-screen modals (car picker etc.; inherit .rc-page's em sizing) ──────── */
 
 .rc-modal {
     position: fixed;

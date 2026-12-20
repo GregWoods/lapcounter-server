@@ -372,7 +372,7 @@ export default function RaceControl() {
                 <div className="rc-regen-banner">
                     <span>
                         Lane{info.lanesWithoutCar.length === 1 ? '' : 's'} {info.lanesWithoutCar.join(', ')}
-                        {' '}{info.lanesWithoutCar.length === 1 ? 'has' : 'have'} no car: tap its picture in the lineup.
+                        {' '}{info.lanesWithoutCar.length === 1 ? 'has' : 'have'} no car{info.pendingRaceId ? ': tap its picture in the lineup' : ''}.
                     </span>
                 </div>
             ))}
