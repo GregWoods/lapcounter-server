@@ -17,6 +17,7 @@ class DriverWithLane(SQLModel):
     driver_name: str = ""
     completed_races: int = 0
     sit_out_next_race: bool = False
+    sat_out_of_race: bool = False  # withdrawn from the pending race (RaceControl's Other drivers)
     disqualified: bool = False   # removed from the rest of this session (per-session, not the global sit_out flag)
     lane1_count: int = 0
     lane2_count: int = 0
@@ -131,6 +132,7 @@ class NextRaceSetup(SQLModel):
     replaces_race_id: Optional[int] = None
     session_number: Optional[int] = None  # 1-based ordinal of the session within its meeting
     count_first_crossing: bool = False
+    can_fill: bool = False  # an empty enabled lane has someone the queue would put on it
     lane_assignments: list[DriverWithLane] = []
     other_drivers: list[DriverWithLane] = []
     session_races_done: int = 0

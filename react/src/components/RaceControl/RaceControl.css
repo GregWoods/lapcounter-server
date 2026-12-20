@@ -160,6 +160,7 @@
 }
 
 .rc-btn:active { filter: brightness(0.85); }
+.rc-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .rc-btn--start { background: #128a2b; }
 .rc-btn--next { background: #1a7fd4; }
@@ -184,13 +185,7 @@
     padding: 0.8em;
 }
 
-/* Quieter than Reload Lineup: it sits above the main buttons on every screen. */
-.rc-btn--editcars {
-    font-size: 0.95em;
-    padding: 0.6em;
-}
-
-/* ── Edit Cars (full screen, inherits .rc-page's em sizing) ──────── */
+/* ── Full-screen modals (car picker etc.; inherit .rc-page's em sizing) ──────── */
 
 .rc-modal {
     position: fixed;
@@ -356,7 +351,7 @@
    too big on a phone). Each row takes its lane's colour (.driverN, as on the race
    screens) and bleeds out over the page's padding, left to the screen edge and most of
    the way on the right, so the Driver column gets all the width left over. */
-.rc-lineup { margin: 1em -0.5em 1em -0.9em; }
+.rc-lineup { margin: 1em -0.9em 1em -0.9em; }
 .rc-lineup h2 { font-size: 1.15em; margin: 0 0 0.5em; padding-left: 0.9em; }
 .rc-lineup-table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
 .rc-lineup-table th, .rc-lineup-table td { white-space: nowrap; }
@@ -414,8 +409,25 @@
 .rc-lineup-switch input:checked::after { left: calc(100% - 1.12em); background: #3a3a3a; }
 .rc-lineup-switch input:disabled { opacity: 0.6; cursor: default; }
 .rc-lineup-switch input:focus-visible { outline: 3px solid #4d8dff; outline-offset: 2px; }
-.rc-lineup-car { height: 2.2em; max-width: 3.2em; object-fit: contain; cursor: pointer; }
+.rc-lineup-table .rc-lineup-carcell { padding: 0; }
+/* The car picture fills the row top to bottom, with no margin. */
+.rc-lineup-car { display: block; height: 2.8em; width: auto; max-width: 3.2em; object-fit: cover; cursor: pointer; }
+.rc-lineup-other s { text-decoration-thickness: 0.12em; opacity: 0.6; }
 /* Sit out is a small button in the last column, not a full-width action button. */
+.rc-lineup-subhead th { padding: 1em 0.4em 0.3em 1.1em; font-size: 1.15em; opacity: 1; color: #f0f0f0; }
+.rc-lineup-subhead th:last-child { font-size: 0.85em; opacity: 0.6; text-align: right; padding-right: 0.5em; padding-left: 0; }
+/* Available toggle: on = can be brought into a lane, off = sat out. Neutral colours (no lane). */
+.rc-lineup-other .rc-lineup-switch { justify-content: flex-end; min-height: 0; }
+.rc-lineup-other .rc-lineup-switch input { background: #3b424a; border-color: rgba(255, 255, 255, 0.55); }
+.rc-lineup-other .rc-lineup-switch input:checked { background: #c9d1da; }
+.rc-lineup-other td { background: #23272d; }
+/* The last column is as wide as its widest button (Available), so the others sit at its right edge. */
+.rc-lineup-table td:last-child { padding-right: 0.3em; }
+.rc-lineup-table td:last-child .rc-btn { margin-left: auto; }  /* the button is a block box: text-align can't move it */
 .rc-lineup-table .rc-btn { width: auto; font-size: 0.9em; padding: 0.4em 0.7em; white-space: nowrap; }
+/* A staged sit-out: struck through and dimmed until Re-assign applies it (or Undo). */
+.rc-lineup-struck td:nth-child(3), .rc-lineup-struck td:nth-child(4) { opacity: 0.6; }
+.rc-lineup-struck s { text-decoration-thickness: 0.12em; }
+.rc-lineup-reassign { width: auto; margin: 0 0.9em 0.6em; font-size: 1.1em; padding: 0.6em 1em; }
 /* The ghost button's grey is for the dark page; the rows are pale. */
 .rc-lineup-table .rc-btn--ghost { color: #1a1a1a; border-color: rgba(0, 0, 0, 0.55); }

@@ -550,7 +550,21 @@ def _build_race_setup(dbsession, race):
         lane_assignments.append(dwl)
 
     other_drivers = [d for d in all_drivers if d.id not in assigned_driver_ids]
-    other_drivers.sort(key=lambda d: d.completed_races)
+    # Ties by name, so a row doesn't jump when its availability is toggled.
+    other_drivers.sort(key=lambda d: (d.completed_races, d.driver_name or ''))
+    withdrawn = {w.driver_id for w in dbsession.exec(
+        select(RaceWithdrawal).where(RaceWithdrawal.race_id == race.id)).all()}
+    for d in other_drivers:
+        d.sat_out_of_race = d.id in withdrawn
+    taken = {dr.lane for dr in driver_races}
+    # Whether anyone could take a free lane doesn't depend on which lane (that only picks
+    # among candidates), so ask once, with the drivers already loaded.
+    free_lane = next((l.lane_number for l in lanes_list if l.enabled and l.lane_number not in taken), None)
+    can_fill = (race.state == 'NotStarted' and free_lane is not None
+                and choose_refill_driver(
+                    all_drivers, free_lane, assigned_driver_ids | withdrawn,
+                    race_session.races_per_driver,
+                    running_race_lineup(dbsession, race.session_id)) is not None)
 
     count_first_crossing = race_session.start_grid == 'InFrontOfLine'
 
@@ -584,6 +598,7 @@ def _build_race_setup(dbsession, race):
         count_first_crossing=count_first_crossing,
         lane_assignments=lane_assignments,
         other_drivers=other_drivers,
+        can_fill=can_fill,
         session_races_done=races_done,
         session_races_total=races_total,
         session_type=race_session.session_type,
@@ -634,7 +649,7 @@ def set_session_lane_car(dbsession, race_session, lane_number: int, car_id: int)
 
 def session_lane_cars(dbsession, race_session):
     """Each lane's car for a session, and who drives it in the next race: what RaceControl's
-    Edit Cars shows. The next race's own car wins over the session mapping, so this shows
+    the car picker shows. The next race's own car wins over the session mapping, so this shows
     what will actually be raced."""
     lane_to_car = _lane_to_car_map(dbsession, race_session)
     head = dbsession.exec(
@@ -722,6 +737,16 @@ def clear_withdrawal(dbsession, race_id: int, driver_id: int):
         dbsession.commit()
 
 
+def fill_empty_lanes(dbsession, pending_race) -> int:
+    """Fill every empty enabled lane of the pending race from the queue (#143). Returns how
+    many were filled. Drivers withdrawn from this race are skipped (fill_lane_from_queue)."""
+    lanes = dbsession.exec(select(Lane).where(Lane.enabled == True).order_by(Lane.lane_number)).all()  # noqa: E712
+    filled = sum(1 for lane in lanes if fill_lane_from_queue(dbsession, pending_race, lane.lane_number))
+    if filled:
+        rebuild_queue_behind_head(dbsession, pending_race)
+    return filled
+
+
 def clear_session_withdrawals(dbsession, session_id: int, driver_id: int):
     """Drop every withdrawal a driver has accrued in a session — resets their skip tally.
 
@@ -801,16 +826,9 @@ def choose_refill_driver(drivers, lane_number: int, excluded_ids, quota, running
     return min(level, key=lambda d: lane_cost(d, lane_number))
 
 
-def fill_lane_from_queue(dbsession, pending_race, lane_number: int):
-    """Put the next driver in the queue on a free lane of the pending race (#143).
-
-    "The queue" is the balancer's order: fewest races first, then (among those level) the
-    driver this lane suits best (#144). Skipped: anyone already in the race, anyone sitting
-    the session or the next race out, anyone past their races_per_driver quota, and anyone
-    the operator withdrew from this very race (a driver sat out must not come straight
-    back into the lane they just left). Returns the driver_id placed, or None when nobody
-    is left, so the lane stays empty.
-    """
+def refill_candidate(dbsession, pending_race, lane_number: int):
+    """Who fill_lane_from_queue would put on this lane, or None (lane taken, or nobody
+    left: everyone is in the race, sat out of it, at quota or disqualified)."""
     existing = dbsession.exec(
         select(DriverRace).where(DriverRace.race_id == pending_race.id)
     ).all()
@@ -822,11 +840,24 @@ def fill_lane_from_queue(dbsession, pending_race, lane_number: int):
     ).all()}
     race_session = dbsession.get(RaceSession, pending_race.session_id)
     quota = race_session.races_per_driver if race_session else None
-
-    next_driver = choose_refill_driver(
+    return choose_refill_driver(
         get_drivers_for_next_race_sql(dbsession, race_session_id=pending_race.session_id),
         lane_number, excluded, quota,
         running_race_lineup(dbsession, pending_race.session_id))
+
+
+def fill_lane_from_queue(dbsession, pending_race, lane_number: int):
+    """Put the next driver in the queue on a free lane of the pending race (#143).
+
+    "The queue" is the balancer's order: fewest races first, then (among those level) the
+    driver this lane suits best (#144). Skipped: anyone already in the race, anyone sitting
+    the session or the next race out, anyone past their races_per_driver quota, and anyone
+    the operator withdrew from this very race (a driver sat out must not come straight
+    back into the lane they just left). Returns the driver_id placed, or None when nobody
+    is left, so the lane stays empty.
+    """
+    race_session = dbsession.get(RaceSession, pending_race.session_id)
+    next_driver = refill_candidate(dbsession, pending_race, lane_number)
     if next_driver is None:
         return None
     dbsession.add(DriverRace(

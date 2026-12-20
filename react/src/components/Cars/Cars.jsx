@@ -9,7 +9,7 @@ import './Cars.css';
 import { API_URL } from '../../endpoints.js';
 
 // The car catalogue (#147). Cars are the operator's own, so a fresh install has none: they
-// are added here, with a photo, and then put on lanes per session (RaceControl's Edit Cars).
+// are added here, with a photo, and then put on lanes per session (tap the car in RaceControl's lineup).
 
 const EMPTY_CAR = {
     name: '', car_model_id: null, tyre_id: null, magnet: false, weight_added: 0,
@@ -288,7 +288,7 @@ const Cars = () => {
             )}
 
             {cars.length === 0 && !newOpen && (
-                <p className="admin-empty">No cars yet. Add your cars here, then put them on lanes in Race Control (Edit Cars).</p>
+                <p className="admin-empty">No cars yet. Add your cars here, then put them on lanes by tapping a car in Race Control&apos;s lineup.</p>
             )}
 
             {active.map(renderCar)}

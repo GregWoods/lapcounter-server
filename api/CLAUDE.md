@@ -136,6 +136,8 @@ All models use SQLModel (SQLAlchemy + Pydantic). No SQLModel relationships are d
 - `DELETE /cars/{id}` — only a car nothing refers to (409 otherwise: retire it)
 - `PUT /cars/{id}/photo` — multipart `photo` (JPEG/PNG/WebP, ≤10 MB), saved under a new `car-<id>-<hex>` name; the replaced upload is deleted, built-in pictures never are (`cars.py`)
 
+**Next-race lineup (RaceControl, #143):** `DELETE /races/pending/lanes/{n}?driver_id=` (sit out and refill), `POST`/`DELETE /races/pending/withdrawals/{driver_id}` (mark a driver not in the lineup as sat out, or available again), `POST /races/pending/fill` (fill empty enabled lanes from the queue; 409 if nobody can), `PATCH /races/pending/lanes/{n}` (car). `GET /races/pending/` carries `other_drivers[].sat_out_of_race` and `can_fill`.
+
 **Other:**
 - `GET /verify-db`, `/import-check`, `/minimal-debug`, `/meetings-schema` — diagnostic endpoints
 
