@@ -262,6 +262,15 @@ def get_session_fastest_laps(dbsession, session_id: int) -> list:
     ]
 
 
+def races_needed(remaining_slots: int, lanes: int, most_owed: int) -> int:
+    """The fewest races that can give everyone what they owe: enough seats for all the
+    slots, and at least as many races as the most any one driver owes (one race each).
+    Shared by the scheduler and the "Race X of Y" count so they can't disagree."""
+    if remaining_slots <= 0:
+        return 0
+    return max(math.ceil(remaining_slots / max(1, lanes)), most_owed)
+
+
 def compute_session_progress(race_session, all_drivers, dbsession):
     """For sessions with a races_per_driver target, return (races_done, projected_total).
     Else (0, None)."""
@@ -276,7 +285,8 @@ def compute_session_progress(race_session, all_drivers, dbsession):
     active = [d for d in all_drivers if not d.sit_out_next_race and not d.disqualified]
     remaining_slots = sum(max(0, R - d.completed_races) for d in active)
     effective_L = min(len(active), L)
-    races_remaining = math.ceil(remaining_slots / effective_L) if remaining_slots > 0 and effective_L > 0 else 0
+    most_owed = max((max(0, R - d.completed_races) for d in active), default=0)
+    races_remaining = races_needed(remaining_slots, effective_L, most_owed) if effective_L > 0 else 0
     return races_done, races_done + races_remaining
 
 
@@ -288,7 +298,8 @@ def select_balanced_race_drivers(race_session, drivers, lanes):
     every active driver has reached the target and no race should be staged.
 
     Strategy "balance race sizes": spread the remaining driver-slots over the fewest
-    races (``ceil(slots / lanes)``) and make each remaining race as equal as possible,
+    races (``races_needed()``: ``ceil(slots / lanes)``, or the most races any one driver
+    still owes if that is larger) and make each remaining race as equal as possible,
     so later races shrink evenly instead of draining down to one or two stragglers.
     Drivers are taken fewest-raced first (``drivers`` arrives pre-sorted from SQL).
     """
@@ -303,7 +314,11 @@ def select_balanced_race_drivers(race_session, drivers, lanes):
 
     L = max(1, len([l for l in lanes if l.enabled]))
     remaining_slots = sum(R - d.completed_races for d in active_under)
-    remaining_races = math.ceil(remaining_slots / L)
+    # Never fewer races than the most any one driver still owes: they can only race once per
+    # race. Counting slots alone left a driver 1 race short after the others were done, and a
+    # tiny final race to give it to them.
+    most_owed = max(R - d.completed_races for d in active_under)
+    remaining_races = races_needed(remaining_slots, L, most_owed)
     size = math.ceil(remaining_slots / remaining_races)
     size = min(size, len(active_under), L)
     return active_under[:size], False
