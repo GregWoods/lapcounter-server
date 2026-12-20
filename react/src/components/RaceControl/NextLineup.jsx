@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_URL } from '../../endpoints.js';
 import CarPicker from '../CarPicker/CarPicker';
 import { carImageUrl, onCarImgError } from '../CarPicker/carImages.js';
+import '../LapCounter/DriverColors.css';  // .driverN: the same lane colours as the race screens
 
 
 // The next race's lineup, edited here and nowhere else (#143; NextRace is display-only).
@@ -78,12 +79,11 @@ export default function NextLineup({ refreshKey, onChanged }) {
             {error && <div className="rc-modal-error">{error}</div>}
             <table className="rc-lineup-table">
                 <thead>
-                    <tr><th>Lane</th><th>Car</th><th>Driver</th><th>Raced</th><th /></tr>
+                    <tr><th /><th>Car</th><th>Driver</th><th>Raced</th><th /></tr>
                 </thead>
                 <tbody>
                     {lanes.map(l => (
-                        <tr key={l.lane_number} className={l.lane_enabled ? '' : 'rc-lineup-off'}
-                            style={{ '--lane-color': l.lane_color }}>
+                        <tr key={l.lane_number} className={`driver${l.lane_number}${l.lane_enabled ? '' : ' rc-lineup-off'}`}>
                             <td>
                                 <label className="rc-lineup-switch">
                                     <input
@@ -94,7 +94,6 @@ export default function NextLineup({ refreshKey, onChanged }) {
                                         disabled={busy}
                                         onChange={(e) => toggleLane(l, e.target.checked)}
                                     />
-                                    <span>{l.lane_number}</span>
                                 </label>
                             </td>
                             <td>

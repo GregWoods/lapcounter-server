@@ -352,13 +352,70 @@
 }
 
 /* ── Next race lineup (#143) ── */
-.rc-lineup { margin: 1rem 2rem; }
-.rc-lineup h2 { font-size: 1.4rem; margin: 0 0 0.5rem; }
-.rc-lineup-table { width: 100%; border-collapse: collapse; font-size: 1.4rem; }
-.rc-lineup-table th { text-align: left; font-weight: normal; opacity: 0.6; padding: 0.25rem 0.75rem; }
-.rc-lineup-table td { padding: 0.35rem 0.75rem; border-left: 8px solid var(--lane-color, #666); vertical-align: middle; }
-.rc-lineup-table td + td { border-left: none; }
+/* The lineup table. Sized in em like the rest of the page (the TV root's rem is far
+   too big on a phone). Each row takes its lane's colour (.driverN, as on the race
+   screens) and bleeds out over the page's padding, left to the screen edge and most of
+   the way on the right, so the Driver column gets all the width left over. */
+.rc-lineup { margin: 1em -0.5em 1em -0.9em; }
+.rc-lineup h2 { font-size: 1.15em; margin: 0 0 0.5em; padding-left: 0.9em; }
+.rc-lineup-table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+.rc-lineup-table th, .rc-lineup-table td { white-space: nowrap; }
+.rc-lineup-table th { text-align: left; font-weight: normal; opacity: 0.6; padding: 0.25em 0.4em; }
+.rc-lineup-table td { padding: 0.35em 0.4em; vertical-align: middle; border-bottom: 2px solid #15171a; }
+.rc-lineup-table td:first-child { padding-left: 1.1em; }
+/* The first cell (the switch) is the lane's strong colour, the one the race
+   screens use for the emphasised name; the rest of the row is the pale one. */
+.rc-lineup-table .driver1 { --lane-strong: rgb(155, 0, 0); --lane-pale: rgb(255, 206, 206); }
+.rc-lineup-table .driver1 td:first-child { background-color: var(--lane-strong); color: #fff; }
+.rc-lineup-table .driver2 { --lane-strong: rgb(10, 102, 2); --lane-pale: rgb(198, 253, 200); }
+.rc-lineup-table .driver2 td:first-child { background-color: var(--lane-strong); color: #fff; }
+.rc-lineup-table .driver3 { --lane-strong: rgb(8, 0, 155); --lane-pale: rgb(198, 200, 255); }
+.rc-lineup-table .driver3 td:first-child { background-color: var(--lane-strong); color: #fff; }
+.rc-lineup-table .driver4 { --lane-strong: rgb(255, 224, 51); --lane-pale: rgb(254, 255, 173); }
+.rc-lineup-table .driver4 td:first-child { background-color: var(--lane-strong); color: #000; }
+.rc-lineup-table .driver5 { --lane-strong: rgb(201, 122, 4); --lane-pale: rgb(252, 193, 138); }
+.rc-lineup-table .driver5 td:first-child { background-color: var(--lane-strong); color: #fff; }
+.rc-lineup-table .driver6 { --lane-strong: #fff; --lane-pale: rgb(185, 185, 185); }
+.rc-lineup-table .driver6 td:first-child { background-color: var(--lane-strong); color: #000; }
+/* Driver takes every spare pixel; Raced and Sit out hug the right edge. */
+.rc-lineup-table th:nth-child(3), .rc-lineup-table td:nth-child(3) { width: 100%; }
+/* A long name is cut short rather than pushing the table wider than the phone. */
+.rc-lineup-table td:nth-child(3) { max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rc-lineup-table th:nth-child(4), .rc-lineup-table td:nth-child(4) { text-align: right; }
 .rc-lineup-off td { opacity: 0.45; }
-.rc-lineup-switch { display: flex; align-items: center; gap: 0.6rem; cursor: pointer; }
-.rc-lineup-switch input { width: 1.6rem; height: 1.6rem; }
-.rc-lineup-car { height: 3rem; cursor: pointer; }
+.rc-lineup-switch { display: flex; align-items: center; gap: 0.4em; cursor: pointer; min-height: 2.2em; }  /* a taller target than the toggle alone */
+/* A slide toggle (a real checkbox underneath, so it keeps its role and keyboard use) in the
+   lane's pale colour, with a neutral grey knob shared by every lane (darker when on). */
+.rc-lineup-switch input {
+    appearance: none;
+    -webkit-appearance: none;
+    margin: 0;
+    position: relative;
+    width: 2.6em;
+    height: 1.45em;
+    border-radius: 999px;
+    border: 2px solid rgba(0, 0, 0, 0.6);
+    background: var(--lane-pale);
+    cursor: pointer;
+}
+.rc-lineup-switch input::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 0.12em;
+    width: 1em;
+    height: 1em;
+    border-radius: 50%;
+    background: #9a9a9a;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+    transform: translateY(-50%);
+    transition: left 0.15s, background 0.15s;
+}
+.rc-lineup-switch input:checked::after { left: calc(100% - 1.12em); background: #3a3a3a; }
+.rc-lineup-switch input:disabled { opacity: 0.6; cursor: default; }
+.rc-lineup-switch input:focus-visible { outline: 3px solid #4d8dff; outline-offset: 2px; }
+.rc-lineup-car { height: 2.2em; max-width: 3.2em; object-fit: contain; cursor: pointer; }
+/* Sit out is a small button in the last column, not a full-width action button. */
+.rc-lineup-table .rc-btn { width: auto; font-size: 0.9em; padding: 0.4em 0.7em; white-space: nowrap; }
+/* The ghost button's grey is for the dark page; the rows are pale. */
+.rc-lineup-table .rc-btn--ghost { color: #1a1a1a; border-color: rgba(0, 0, 0, 0.55); }
