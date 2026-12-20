@@ -352,17 +352,25 @@
 }
 
 /* ── Next race lineup (#143) ── */
-/* The lineup table. Sized in em like the rest of this page (the TV root's rem is far
-   too big on a phone), with no side margin so it fits the 540px column. */
-.rc-lineup { margin: 1em 0; }
-.rc-lineup h2 { font-size: 1.15em; margin: 0 0 0.5em; }
+/* The lineup table. Sized in em like the rest of the page (the TV root's rem is far
+   too big on a phone). Each row takes its lane's colour (.driverN, as on the race
+   screens) and bleeds out over the page's padding, left to the screen edge and most of
+   the way on the right, so the Driver column gets all the width left over. */
+.rc-lineup { margin: 1em -0.5em 1em -0.9em; }
+.rc-lineup h2 { font-size: 1.15em; margin: 0 0 0.5em; padding-left: 0.9em; }
 .rc-lineup-table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+.rc-lineup-table th, .rc-lineup-table td { white-space: nowrap; }
 .rc-lineup-table th { text-align: left; font-weight: normal; opacity: 0.6; padding: 0.25em 0.4em; }
-.rc-lineup-table td { padding: 0.35em 0.4em; border-left: 0.4em solid var(--lane-color, #666); vertical-align: middle; }
-.rc-lineup-table td + td { border-left: none; }
+.rc-lineup-table td { padding: 0.35em 0.4em; vertical-align: middle; border-bottom: 2px solid #15171a; }
+.rc-lineup-table td:first-child { padding-left: 1.1em; }
+/* Driver takes every spare pixel; Raced and Sit out hug the right edge. */
+.rc-lineup-table th:nth-child(3), .rc-lineup-table td:nth-child(3) { width: 100%; }
+.rc-lineup-table th:nth-child(4), .rc-lineup-table td:nth-child(4) { text-align: right; }
 .rc-lineup-off td { opacity: 0.45; }
 .rc-lineup-switch { display: flex; align-items: center; gap: 0.4em; cursor: pointer; }
 .rc-lineup-switch input { width: 1.3em; height: 1.3em; }
 .rc-lineup-car { height: 2.2em; cursor: pointer; }
 /* Sit out is a small button in the last column, not a full-width action button. */
 .rc-lineup-table .rc-btn { width: auto; font-size: 0.9em; padding: 0.4em 0.7em; white-space: nowrap; }
+/* The ghost button's grey is for the dark page; the rows are pale. */
+.rc-lineup-table .rc-btn--ghost { color: #1a1a1a; border-color: rgba(0, 0, 0, 0.55); }
