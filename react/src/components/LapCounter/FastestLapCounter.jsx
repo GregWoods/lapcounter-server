@@ -8,9 +8,8 @@ const GENERIC_CAR = 'GT_AA_Generic.jpg';
 
 const BAR_HEIGHT_REM = 5.0;
 const GAP_REM = 0.3;
-const BREAK_GAP_REM = 2.2;  // extra space inserted where the leaderboard is non-contiguous
+const GROUP_GAP_REM = 2.2;  // blank space between the racing drivers and the rest
 const MOVE_MS = 600;        // must match `transition: top` duration in CSS
-const MAX_VISIBLE = 12;     // racing drivers + the rivals they're chasing
 
 // z-index tiers (kept well below the modal overlay so start lights sit on top)
 const Z_RISING = 30;   // a driver actively animating upward — paints over everyone
@@ -39,57 +38,6 @@ function formatCountdown(secs) {
     return `${m}:${secStr}`;
 }
 
-/*
- * Choose which leaderboard rows to show. The sole job of collapsing is to keep the
- * currently-racing drivers on screen without scrolling; everything below the last
- * racer can be shown in full (it just overflows into a scroll nobody uses mid-race).
- *
- *  1. Always include the session leader (P1) so it stays pinned at the top, and
- *     every racing driver plus the driver immediately above them (their rival).
- *  2. Include *all* drivers below the last racer — they never push racers off-screen.
- *  3. Above the last racer, where rows must fit, close the *smallest* gaps between
- *     anchors first within MAX_VISIBLE — fully or not at all. Two idle drivers wedged
- *     between racers get pulled back in; a large gap stays collapsed into a break.
- *
- * Returns a Set of indices into the full sorted leaderboard.
- */
-function computeVisibleSet(sorted, maxVisible) {
-    const racing = [];
-    sorted.forEach((d, i) => { if (d.in_current_race) racing.push(i); });
-
-    // No racing drivers known (e.g. the pre-race pending payload omits
-    // `in_current_race`) — there's nothing to collapse around, so show everyone.
-    if (racing.length === 0) return new Set(sorted.map((_, i) => i));
-
-    const include = new Set();
-    if (sorted.length > 0) include.add(0); // pin the session leader at the top
-    racing.forEach(i => { include.add(i); if (i - 1 >= 0) include.add(i - 1); });
-
-    // Trailing drivers below the last racer are shown in full — uncapped.
-    const lastRacing = racing[racing.length - 1];
-    for (let i = lastRacing + 1; i < sorted.length; i++) include.add(i);
-
-    // Only the region down to the last racer has to fit without scrolling.
-    const upper = () => [...include].filter(i => i <= lastRacing).sort((a, b) => a - b);
-    let spare = maxVisible - upper().length;
-    if (spare > 0) {
-        const inc = upper();
-        const gaps = [];
-        for (let k = 0; k < inc.length - 1; k++) {
-            const size = inc[k + 1] - inc[k] - 1;
-            if (size > 0) gaps.push({ lo: inc[k], hi: inc[k + 1], size });
-        }
-        gaps.sort((a, b) => a.size - b.size);
-        for (const g of gaps) {
-            if (g.size <= spare) {
-                for (let i = g.lo + 1; i < g.hi; i++) include.add(i);
-                spare -= g.size;
-            }
-        }
-    }
-    return include;
-}
-
 // A race is under way (so its drivers lead the list) from the start lights until it
 // finishes, a pause included. Between races the whole session shows, in session order.
 const RACE_UNDER_WAY = ['ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused'];
@@ -108,43 +56,22 @@ const FastestLapCounter = ({ raceState, pendingRace }) => {
     const nameColWidth = `${Math.max(10, longestNameLen * 1.7)}rem`;
 
     // While a race is under way (#126): the drivers in it first, then the rest, each group
-    // still in session order, with a gap between. Nothing needs collapsing, since the
-    // racers are already at the top. A driver's number stays their session position, never
-    // a race one. Otherwise everyone, in session order. With no racer known (the pre-race
-    // payload omits `in_current_race`) the two layouts are the same.
+    // still in session order, with a gap between. A driver's number stays their session
+    // position, never a race one. Otherwise every driver, in session order: lapdata still
+    // marks the staged or just-finished race's drivers `in_current_race`, so that flag
+    // alone must not reorder anything. With no racer known (the pre-race payload omits
+    // it) the two layouts are the same.
     const racers = sessionDrivers.filter(d => d.in_current_race);
     const groupByRacing = RACE_UNDER_WAY.includes(raceState?.state) && racers.length > 0;
+    const idle = groupByRacing ? sessionDrivers.filter(d => !d.in_current_race) : [];
+    const visible = groupByRacing ? [...racers, ...idle] : sessionDrivers;
 
-    let visible;
-    if (groupByRacing) {
-        const idle = sessionDrivers.filter(d => !d.in_current_race);
-        visible = [...racers, ...idle].map((driver, i) => ({
-            driver,
-            row: i,
-            gapBefore: i === racers.length && idle.length > 0,
-        }));
-    } else {
-        // Filter to the visible window, keeping each driver's row in the full leaderboard.
-        const includeSet = computeVisibleSet(sessionDrivers, MAX_VISIBLE);
-        visible = sessionDrivers
-            .map((driver, i) => ({ driver, row: i }))
-            .filter((_, i) => includeSet.has(i));
-    }
-
-    // Lay out visible rows top-to-bottom, inserting a break wherever the leaderboard
-    // skips rows. Track a running y-cursor so breaks add real vertical space.
+    // Lay out rows top-to-bottom with a running y-cursor, so the gap adds real space.
     let cursor = 0;
     const placed = [];
-    const breaks = [];
-    visible.forEach((entry, idx) => {
-        const prev = visible[idx - 1];
-        if (entry.gapBefore) {
-            cursor += BREAK_GAP_REM;   // a blank gap between racing and idle, no ⋯
-        } else if (prev && entry.row - prev.row > 1) {
-            breaks.push({ key: `brk-${prev.row}-${entry.row}`, top: cursor });
-            cursor += BREAK_GAP_REM;
-        }
-        placed.push({ ...entry, top: cursor, slot: idx });
+    visible.forEach((driver, idx) => {
+        if (groupByRacing && idx === racers.length && idle.length > 0) cursor += GROUP_GAP_REM;
+        placed.push({ driver, top: cursor, slot: idx });
         cursor += BAR_HEIGHT_REM + GAP_REM;
     });
     const containerHeightRem = cursor > 0 ? cursor - GAP_REM : 0;
@@ -209,15 +136,6 @@ const FastestLapCounter = ({ raceState, pendingRace }) => {
                     id="flc-driver-list"
                     style={{ height: `${containerHeightRem}rem` }}
                 >
-                    {breaks.map(b => (
-                        <div
-                            key={b.key}
-                            className="flc-break"
-                            style={{ top: `${b.top}rem`, height: `${BREAK_GAP_REM}rem` }}
-                        >
-                            ⋯
-                        </div>
-                    ))}
                     {placed.map(({ driver, top }) => {
                         const colorClass = driver.in_current_race
                             ? `driver${driver.lane}`
