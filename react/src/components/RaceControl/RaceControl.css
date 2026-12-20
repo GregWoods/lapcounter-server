@@ -353,7 +353,7 @@
    the way on the right, so the Driver column gets all the width left over. */
 .rc-lineup { margin: 1em -0.9em 1em -0.9em; }
 .rc-lineup h2 { font-size: 1.15em; margin: 0 0 0.5em; padding-left: 0.9em; }
-.rc-lineup-table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+.rc-lineup-table { width: 100%; border-collapse: collapse; font-size: 1.13em; }  /* rows, car pictures and buttons all scale from this */
 .rc-lineup-table th, .rc-lineup-table td { white-space: nowrap; }
 .rc-lineup-table th { text-align: left; font-weight: normal; opacity: 0.6; padding: 0.25em 0.4em; }
 .rc-lineup-table td { padding: 0.35em 0.4em; vertical-align: middle; border-bottom: 2px solid #15171a; }
