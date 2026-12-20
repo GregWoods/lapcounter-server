@@ -105,3 +105,62 @@
     margin: 0 0.25rem 0.3rem 0.25rem;
     border-radius: 0.3em;
 }
+
+
+/* ---- Portrait (#82): see LapCounter.css. A card is a row, not a column. ---- */
+@media (orientation: portrait) {
+    .drivercard {
+        width: 100%;
+        height: calc(100% / 6 - 1.2vw);
+        left: 0;
+        top: 100%;            /* hidden: just below the bottom edge, ready to slide up */
+        border-radius: 2.4vw;
+        display: grid;
+        grid-template-columns: 30% 1fr 25%;
+        grid-template-rows: auto 1fr;
+        grid-template-areas:
+            "img name  laps"
+            "img times laps";
+        transition: top 0.5s;
+    }
+
+    .drivercard[data-order="1"].show { left: 0; top: 0; }
+    .drivercard[data-order="2"].show { left: 0; top: calc(100% / 6); }
+    .drivercard[data-order="3"].show { left: 0; top: calc(100% * 2 / 6); }
+    .drivercard[data-order="4"].show { left: 0; top: calc(100% * 3 / 6); }
+    .drivercard[data-order="5"].show { left: 0; top: calc(100% * 4 / 6); }
+    .drivercard[data-order="6"].show { left: 0; top: calc(100% * 5 / 6); }
+
+    .drivername { grid-area: name; padding: 0.6vw 1vw; border-radius: 0; }
+    .drivername div { font-size: 7vw; }
+
+    .carimg { grid-area: img; }
+
+    .drivercontent {
+        grid-area: times;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-around;
+        min-width: 0;
+    }
+    .drivercontent > div { flex: 1; min-width: 0; }
+
+    .drivercard .time { font-size: 5.2vw; }
+    .drivercard .timelbl { font-size: 2.4vw; }
+    .fastestlaptime { padding: 0; }
+    .lastlaptime { margin-bottom: 0; }
+    .penaltynotice { font-size: 3.6vw; margin: 0 1vw; }
+
+    .lapsremaining {
+        grid-area: laps;
+        margin-top: 0;
+        padding: 0;
+        border-radius: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+    .drivercard .lapsremaining .timelbl { font-size: 2.4vw; }
+    .lapsremaining div.laps { font-size: 11vw; }
+}
