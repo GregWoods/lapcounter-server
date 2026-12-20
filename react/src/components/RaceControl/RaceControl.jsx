@@ -508,6 +508,7 @@ export default function RaceControl() {
                 under way, nor once an orphaned one needs closing. */}
             {info.pendingRaceId && !lapdataRaceUnderWay && !['Orphaned', 'Connecting'].includes(state) && (
                 <NextLineup
+                    key={info.pendingRaceId}  // a different head race starts clean (staged sit-outs, emptied lanes)
                     refreshKey={`${info.pendingRaceId}:${state}:${lineupVersion}`}
                     onChanged={() => { publish('reload_lineup'); loadInfo(); }}
                     onPendingChange={setLineupPending}
