@@ -9,5 +9,6 @@ one; tick it off (`[x]`) and note the date once checked.
   on track and some idle. While it is `ArmedForStart`/`Running`/`Yellow`/`SafetyCar`/`Paused`
   the racing drivers lead, a blank gap follows, then the others, each group in session order,
   and the first column is the *session* position. Before the race and after `Finished`
-  everyone shows in session order. Check a pause mid-race does not reshuffle, and that rows
+  everyone shows in session order, except in a new session with no lap times yet, where
+  the first race's drivers lead. Check a pause mid-race does not reshuffle, and that rows
   still slide smoothly when a driver moves up.

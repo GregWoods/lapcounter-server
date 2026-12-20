@@ -59,7 +59,7 @@ const FastestLapCounter = ({ raceState, pendingRace }) => {
     // still in session order, with a gap between. A driver's number stays their session
     // position, never a race one. Otherwise every driver, in session order: lapdata still
     // marks the staged or just-finished race's drivers `in_current_race`, so that flag
-    // alone must not reorder anything. With no racer known (the pre-race payload omits
+    // alone must not reorder anything (the one exception is a new session, below). With no racer known (the pre-race payload omits
     // it) the two layouts are the same.
     const racers = sessionDrivers.filter(d => d.in_current_race);
     // A new session has no lap times to rank by, so its first race's drivers lead too,
