@@ -413,7 +413,7 @@
 /* The car picture fills the row top to bottom, with no margin. */
 .rc-lineup-car { display: block; height: 2.8em; width: auto; max-width: 3.2em; object-fit: cover; cursor: pointer; }
 .rc-lineup-other s { text-decoration-thickness: 0.12em; opacity: 0.6; }
-/* Sit out is a small button in the last column, not a full-width action button. */
+/* The buttons in the lineup rows are small, not full-width action buttons. */
 .rc-lineup-subhead th { padding: 1em 0.4em 0.3em 1.1em; font-size: 1.15em; opacity: 1; color: #f0f0f0; }
 .rc-lineup-subhead th:last-child { font-size: 0.85em; opacity: 0.6; text-align: right; padding-right: 0.5em; padding-left: 0; }
 /* Available toggle: on = can be brought into a lane, off = sat out. Neutral colours (no lane). */
