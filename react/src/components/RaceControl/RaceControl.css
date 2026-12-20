@@ -383,7 +383,7 @@
 .rc-lineup-off td { opacity: 0.45; }
 .rc-lineup-switch { display: flex; align-items: center; gap: 0.4em; cursor: pointer; }
 /* A slide toggle (a real checkbox underneath, so it keeps its role and keyboard use) in the
-   lane's colours: on is the pale colour with a strong knob, off a dark track with a pale knob. */
+   lane's pale colour, with a neutral grey knob shared by every lane (darker when on). */
 .rc-lineup-switch input {
     appearance: none;
     -webkit-appearance: none;
@@ -393,9 +393,8 @@
     height: 1.45em;
     border-radius: 999px;
     border: 2px solid rgba(0, 0, 0, 0.6);
-    background: rgba(0, 0, 0, 0.35);
+    background: var(--lane-pale);
     cursor: pointer;
-    transition: background 0.15s;
 }
 .rc-lineup-switch input::after {
     content: '';
@@ -405,13 +404,12 @@
     width: 1em;
     height: 1em;
     border-radius: 50%;
-    background: var(--lane-pale);
+    background: #9a9a9a;
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
     transform: translateY(-50%);
     transition: left 0.15s, background 0.15s;
 }
-.rc-lineup-switch input:checked { background: var(--lane-pale); }
-.rc-lineup-switch input:checked::after { left: calc(100% - 1.12em); background: var(--lane-strong); }
+.rc-lineup-switch input:checked::after { left: calc(100% - 1.12em); background: #3a3a3a; }
 .rc-lineup-switch input:disabled { opacity: 0.6; cursor: default; }
 .rc-lineup-switch input:focus-visible { outline: 3px solid #4d8dff; outline-offset: 2px; }
 .rc-lineup-car { height: 2.2em; cursor: pointer; }
