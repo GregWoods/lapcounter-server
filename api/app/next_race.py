@@ -1131,6 +1131,9 @@ def remove_pending_races(dbsession, session_id, keep_race_id=None):
             select(RaceWithdrawal).where(RaceWithdrawal.race_id == race.id)
         ).all():
             dbsession.delete(w)
+        # No ORM relationship, so the unit of work won't order the deletes: send the
+        # children first, or the race's DELETE can run before them and break the FK.
+        dbsession.flush()
         dbsession.delete(race)
     if pending:
         dbsession.commit()
