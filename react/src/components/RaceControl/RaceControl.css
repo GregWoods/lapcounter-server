@@ -363,6 +363,14 @@
 .rc-lineup-table th { text-align: left; font-weight: normal; opacity: 0.6; padding: 0.25em 0.4em; }
 .rc-lineup-table td { padding: 0.35em 0.4em; vertical-align: middle; border-bottom: 2px solid #15171a; }
 .rc-lineup-table td:first-child { padding-left: 1.1em; }
+/* The first cell (switch and lane number) is the lane's strong colour, the one the race
+   screens use for the emphasised name; the rest of the row is the pale one. */
+.rc-lineup-table .driver1 td:first-child { background-color: rgb(155, 0, 0); color: #fff; }
+.rc-lineup-table .driver2 td:first-child { background-color: rgb(10, 102, 2); color: #fff; }
+.rc-lineup-table .driver3 td:first-child { background-color: rgb(8, 0, 155); color: #fff; }
+.rc-lineup-table .driver4 td:first-child { background-color: rgb(255, 224, 51); color: #000; }
+.rc-lineup-table .driver5 td:first-child { background-color: rgb(201, 122, 4); color: #fff; }
+.rc-lineup-table .driver6 td:first-child { background-color: #fff; color: #000; }
 /* Driver takes every spare pixel; Raced and Sit out hug the right edge. */
 .rc-lineup-table th:nth-child(3), .rc-lineup-table td:nth-child(3) { width: 100%; }
 .rc-lineup-table th:nth-child(4), .rc-lineup-table td:nth-child(4) { text-align: right; }
