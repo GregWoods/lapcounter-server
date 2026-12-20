@@ -90,6 +90,10 @@ function computeVisibleSet(sorted, maxVisible) {
     return include;
 }
 
+// A race is under way (so its drivers lead the list) from the start lights until it
+// finishes, a pause included. Between races the whole session shows, in session order.
+const RACE_UNDER_WAY = ['ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused'];
+
 const FastestLapCounter = ({ raceState, pendingRace }) => {
     const [timeRemaining, setTimeRemaining] = useState(null);
     const prevSlotRef = useRef({});      // driver_id -> previous visible slot index
@@ -103,11 +107,29 @@ const FastestLapCounter = ({ raceState, pendingRace }) => {
     const longestNameLen = sessionDrivers.reduce((m, d) => Math.max(m, d.driver_name.length), 6);
     const nameColWidth = `${Math.max(10, longestNameLen * 1.7)}rem`;
 
-    // Filter to the visible window, keeping each driver's row in the full leaderboard.
-    const includeSet = computeVisibleSet(sessionDrivers, MAX_VISIBLE);
-    const visible = sessionDrivers
-        .map((driver, i) => ({ driver, row: i }))
-        .filter((_, i) => includeSet.has(i));
+    // While a race is under way (#126): the drivers in it first, then the rest, each group
+    // still in session order, with a gap between. Nothing needs collapsing, since the
+    // racers are already at the top. A driver's number stays their session position, never
+    // a race one. Otherwise everyone, in session order. With no racer known (the pre-race
+    // payload omits `in_current_race`) the two layouts are the same.
+    const racers = sessionDrivers.filter(d => d.in_current_race);
+    const groupByRacing = RACE_UNDER_WAY.includes(raceState?.state) && racers.length > 0;
+
+    let visible;
+    if (groupByRacing) {
+        const idle = sessionDrivers.filter(d => !d.in_current_race);
+        visible = [...racers, ...idle].map((driver, i) => ({
+            driver,
+            row: i,
+            gapBefore: i === racers.length && idle.length > 0,
+        }));
+    } else {
+        // Filter to the visible window, keeping each driver's row in the full leaderboard.
+        const includeSet = computeVisibleSet(sessionDrivers, MAX_VISIBLE);
+        visible = sessionDrivers
+            .map((driver, i) => ({ driver, row: i }))
+            .filter((_, i) => includeSet.has(i));
+    }
 
     // Lay out visible rows top-to-bottom, inserting a break wherever the leaderboard
     // skips rows. Track a running y-cursor so breaks add real vertical space.
@@ -116,7 +138,9 @@ const FastestLapCounter = ({ raceState, pendingRace }) => {
     const breaks = [];
     visible.forEach((entry, idx) => {
         const prev = visible[idx - 1];
-        if (prev && entry.row - prev.row > 1) {
+        if (entry.gapBefore) {
+            cursor += BREAK_GAP_REM;   // a blank gap between racing and idle, no ⋯
+        } else if (prev && entry.row - prev.row > 1) {
             breaks.push({ key: `brk-${prev.row}-${entry.row}`, top: cursor });
             cursor += BREAK_GAP_REM;
         }
