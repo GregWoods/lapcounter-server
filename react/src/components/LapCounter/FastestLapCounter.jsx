@@ -62,7 +62,10 @@ const FastestLapCounter = ({ raceState, pendingRace }) => {
     // alone must not reorder anything. With no racer known (the pre-race payload omits
     // it) the two layouts are the same.
     const racers = sessionDrivers.filter(d => d.in_current_race);
-    const groupByRacing = RACE_UNDER_WAY.includes(raceState?.state) && racers.length > 0;
+    // A new session has no lap times to rank by, so its first race's drivers lead too,
+    // rather than sitting wherever the tie-break put them.
+    const newSession = sessionDrivers.every(d => d.session_fastest_lap == null);
+    const groupByRacing = (RACE_UNDER_WAY.includes(raceState?.state) || newSession) && racers.length > 0;
     const idle = groupByRacing ? sessionDrivers.filter(d => !d.in_current_race) : [];
     const visible = groupByRacing ? [...racers, ...idle] : sessionDrivers;
 
