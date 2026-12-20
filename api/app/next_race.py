@@ -298,7 +298,8 @@ def select_balanced_race_drivers(race_session, drivers, lanes):
     every active driver has reached the target and no race should be staged.
 
     Strategy "balance race sizes": spread the remaining driver-slots over the fewest
-    races (``ceil(slots / lanes)``) and make each remaining race as equal as possible,
+    races (``races_needed()``: ``ceil(slots / lanes)``, or the most races any one driver
+    still owes if that is larger) and make each remaining race as equal as possible,
     so later races shrink evenly instead of draining down to one or two stragglers.
     Drivers are taken fewest-raced first (``drivers`` arrives pre-sorted from SQL).
     """
