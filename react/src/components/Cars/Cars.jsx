@@ -288,7 +288,7 @@ const Cars = () => {
             )}
 
             {cars.length === 0 && !newOpen && (
-                <p className="admin-empty">No cars yet. Add your cars here, then put them on lanes by tapping a car in Race Control's lineup.</p>
+                <p className="admin-empty">No cars yet. Add your cars here, then put them on lanes by tapping a car in Race Control&apos;s lineup.</p>
             )}
 
             {active.map(renderCar)}
