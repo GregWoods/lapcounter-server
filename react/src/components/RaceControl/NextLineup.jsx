@@ -17,6 +17,7 @@ export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
     const [busy, setBusy] = useState(false);
     const inFlight = useRef(false);  // exact, unlike `busy`, which two clicks in one frame both read as false
     const [lanes, setLanes] = useState(null);
+    const [others, setOthers] = useState([]);  // drivers not in the race, in the balancer's order
     const [error, setError] = useState(null);
     const [carLane, setCarLane] = useState(null);
     // Sit-outs staged but not yet applied: lane number -> the driver_id struck from it. Nothing
@@ -27,7 +28,7 @@ export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
     const load = useCallback(() => {
         fetch(`${API_URL}/races/pending/`)
             .then(res => res.ok ? res.json() : null)
-            .then(data => { if (data?.lane_assignments) setLanes(data.lane_assignments); })
+            .then(data => { if (data?.lane_assignments) { setLanes(data.lane_assignments); setOthers(data.other_drivers ?? []); } })
             .catch(() => {});
     }, []);
     useEffect(() => { load(); }, [load, refreshKey]);
@@ -63,7 +64,7 @@ export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
             }
             // null: the edit left the race with nobody, so it is gone. Not a failure.
             const data = await res.json();
-            if (data) setLanes(data.lane_assignments);
+            if (data) { setLanes(data.lane_assignments); setOthers(data.other_drivers ?? []); }
             else load();
             setError(null);
             onChanged?.();
@@ -98,6 +99,9 @@ export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
             setStruck(prev => { const next = { ...prev }; delete next[l.lane_number]; return next; });
         }
     };
+    const toggleSatOut = (d) => edit(`/races/pending/withdrawals/${d.id}`, d.sat_out_of_race ? 'DELETE' : 'POST', null,
+        `Couldn't change ${d.driver_name}.`);
+    const fillEmpty = () => edit('/races/pending/fill', 'POST', null, "Couldn't fill the empty lane.");
     const pickCar = async (car) => {
         const lane = carLane;
         setCarLane(null);
@@ -107,6 +111,8 @@ export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
     const closeCarPicker = useCallback(() => setCarLane(null), []);
 
     if (!lanes) return null;
+    const freeLane = lanes.some(l => l.lane_enabled && !(l.id > 0));
+    const canFill = freeLane && others.some(d => !d.sat_out_of_race && !d.sit_out_next_race);
     const picking = lanes.find(l => l.lane_number === carLane);
 
     return (
@@ -116,6 +122,11 @@ export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
             {pending > 0 && (
                 <button className="rc-btn rc-btn--regen rc-lineup-reassign" disabled={busy} onClick={reassign}>
                     Re-assign {pending === 1 ? 'the empty lane' : `${pending} empty lanes`}
+                </button>
+            )}
+            {pending === 0 && canFill && (
+                <button className="rc-btn rc-btn--regen rc-lineup-reassign" disabled={busy} onClick={fillEmpty}>
+                    Re-assign the empty lane
                 </button>
             )}
             <table className="rc-lineup-table">
@@ -137,7 +148,7 @@ export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
                                     />
                                 </label>
                             </td>
-                            <td>
+                            <td className="rc-lineup-carcell">
                                 {l.lane_enabled && (
                                     <img
                                         src={carImageUrl(l.car_picture)}
@@ -161,6 +172,26 @@ export default function NextLineup({ refreshKey, onChanged, onPendingChange }) {
                             </td>
                         </tr>
                     ))}
+                    {others.length > 0 && (
+                        <>
+                            <tr className="rc-lineup-subhead"><th colSpan={5}>Other drivers</th></tr>
+                            {others.map(d => (
+                                <tr key={`o${d.id}`} className="rc-lineup-other">
+                                    <td />
+                                    <td />
+                                    <td>{d.sat_out_of_race ? <s>{d.driver_name}</s> : d.driver_name}</td>
+                                    <td>{d.completed_races}</td>
+                                    <td>
+                                        <div className="rc-lineup-actions">
+                                            <button className="rc-btn rc-btn--ghost" disabled={busy} onClick={() => toggleSatOut(d)}>
+                                                {d.sat_out_of_race ? 'Undo' : 'Sit out'}
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </>
+                    )}
                 </tbody>
             </table>
             {picking && (

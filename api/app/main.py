@@ -19,7 +19,7 @@ from settings import Settings
 from model import *
 from responsemodel import RaceSessionWithState, RaceSessionSummary
 from next_race import _build_race_setup, get_drivers_for_next_race_sql, assign_drivers_to_lanes, load_pending_race, load_current_race, find_pending_race, get_active_meeting, get_active_meeting_id, get_active_session, get_session_for_results, session_with_state, set_lane_enabled, sit_out_pending_lane, add_driver_to_pending_lineup, recalculate_meeting_driver_names, select_balanced_race_drivers, compute_session_progress, load_race_queue, remove_pending_races, queued_lanes, build_session_schedule, save_session_schedule, record_withdrawal, clear_withdrawal, session_skip_counts, set_driver_disqualified, clear_session_withdrawals, count_running_race, running_race_lineup
-from next_race import set_session_lane_car, session_lane_cars
+from next_race import set_session_lane_car, session_lane_cars, rebuild_queue_behind_head, fill_empty_lanes
 from points import session_points_rows
 import app_settings
 import cars as cars_module
@@ -1016,7 +1016,48 @@ def add_driver_to_pending_race(body: PendingRaceAddDriver, dbsession: SessionDep
     pending_race = find_pending_race(dbsession)
     if not pending_race:
         raise HTTPException(status_code=404, detail="No pending race")
-    return add_driver_to_pending_lineup(dbsession, pending_race, body.driver_id)
+    refuse_during_start_lights()
+    result = add_driver_to_pending_lineup(dbsession, pending_race, body.driver_id)
+    # Re-plan the races behind the edited head, as every other lineup edit does (#143).
+    rebuild_queue_behind_head(dbsession, pending_race)
+    return load_pending_race(dbsession) if result is not None else result
+
+
+@app.post("/races/pending/withdrawals/{driver_id}")
+def withdraw_driver_from_pending_race(driver_id: int, dbsession: SessionDep):
+    """Mark a driver not racing in the pending race, so no refill brings them in (an undoable
+    sit-out for a driver who isn't in the lineup)."""
+    refuse_during_start_lights()
+    pending_race = find_pending_race(dbsession)
+    if not pending_race:
+        raise HTTPException(status_code=404, detail="No pending race")
+    if dbsession.exec(select(DriverRace).where(DriverRace.race_id == pending_race.id,
+                                               DriverRace.driver_id == driver_id)).first():
+        raise HTTPException(status_code=409, detail="That driver is in the lineup. Sit them out there.")
+    record_withdrawal(dbsession, pending_race.id, driver_id)
+    return load_pending_race(dbsession)
+
+
+@app.delete("/races/pending/withdrawals/{driver_id}")
+def undo_withdrawal_from_pending_race(driver_id: int, dbsession: SessionDep):
+    """Make a sat-out driver available again for the pending race's empty lanes."""
+    refuse_during_start_lights()
+    pending_race = find_pending_race(dbsession)
+    if not pending_race:
+        raise HTTPException(status_code=404, detail="No pending race")
+    clear_withdrawal(dbsession, pending_race.id, driver_id)
+    return load_pending_race(dbsession)
+
+
+@app.post("/races/pending/fill")
+def fill_pending_empty_lanes(dbsession: SessionDep):
+    """Fill the pending race's empty enabled lanes from the queue."""
+    refuse_during_start_lights()
+    pending_race = find_pending_race(dbsession)
+    if not pending_race:
+        raise HTTPException(status_code=404, detail="No pending race")
+    fill_empty_lanes(dbsession, pending_race)
+    return load_pending_race(dbsession)
 
 
 @app.patch("/races/pending/lanes/{lane_number}")

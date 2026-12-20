@@ -357,7 +357,7 @@
    too big on a phone). Each row takes its lane's colour (.driverN, as on the race
    screens) and bleeds out over the page's padding, left to the screen edge and most of
    the way on the right, so the Driver column gets all the width left over. */
-.rc-lineup { margin: 1em -0.5em 1em -0.9em; }
+.rc-lineup { margin: 1em -0.9em 1em -0.9em; }
 .rc-lineup h2 { font-size: 1.15em; margin: 0 0 0.5em; padding-left: 0.9em; }
 .rc-lineup-table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
 .rc-lineup-table th, .rc-lineup-table td { white-space: nowrap; }
@@ -413,8 +413,15 @@
 .rc-lineup-switch input:checked::after { left: calc(100% - 1.12em); background: #3a3a3a; }
 .rc-lineup-switch input:disabled { opacity: 0.6; cursor: default; }
 .rc-lineup-switch input:focus-visible { outline: 3px solid #4d8dff; outline-offset: 2px; }
-.rc-lineup-car { height: 2.2em; cursor: pointer; }
+.rc-lineup-table .rc-lineup-carcell { padding: 0; }
+/* The car picture fills the row top to bottom, with no margin. */
+.rc-lineup-car { display: block; height: 2.8em; width: auto; cursor: pointer; }
+.rc-lineup-other s { text-decoration-thickness: 0.12em; opacity: 0.6; }
 /* Sit out is a small button in the last column, not a full-width action button. */
+.rc-lineup-subhead th { padding: 1em 0.4em 0.3em 1.1em; font-size: 1.15em; opacity: 1; color: #f0f0f0; }
+.rc-lineup-other td { background: #23272d; }
+.rc-lineup-table .rc-lineup-other .rc-btn--ghost { color: #f0f0f0; border-color: rgba(255, 255, 255, 0.5); }
+.rc-lineup-actions { display: flex; gap: 0.4em; justify-content: flex-end; }
 .rc-lineup-table .rc-btn { width: auto; font-size: 0.9em; padding: 0.4em 0.7em; white-space: nowrap; }
 /* A staged sit-out: struck through and dimmed until Re-assign applies it (or Undo). */
 .rc-lineup-struck td:nth-child(3), .rc-lineup-struck td:nth-child(4) { opacity: 0.6; }

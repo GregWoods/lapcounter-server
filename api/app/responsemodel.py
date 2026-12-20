@@ -17,6 +17,7 @@ class DriverWithLane(SQLModel):
     driver_name: str = ""
     completed_races: int = 0
     sit_out_next_race: bool = False
+    sat_out_of_race: bool = False  # withdrawn from the pending race (RaceControl's Other drivers)
     disqualified: bool = False   # removed from the rest of this session (per-session, not the global sit_out flag)
     lane1_count: int = 0
     lane2_count: int = 0

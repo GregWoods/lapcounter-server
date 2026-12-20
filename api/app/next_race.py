@@ -536,6 +536,10 @@ def _build_race_setup(dbsession, race):
 
     other_drivers = [d for d in all_drivers if d.id not in assigned_driver_ids]
     other_drivers.sort(key=lambda d: d.completed_races)
+    withdrawn = {w.driver_id for w in dbsession.exec(
+        select(RaceWithdrawal).where(RaceWithdrawal.race_id == race.id)).all()}
+    for d in other_drivers:
+        d.sat_out_of_race = d.id in withdrawn
 
     count_first_crossing = race_session.start_grid == 'InFrontOfLine'
 
@@ -705,6 +709,16 @@ def clear_withdrawal(dbsession, race_id: int, driver_id: int):
     if existing:
         dbsession.delete(existing)
         dbsession.commit()
+
+
+def fill_empty_lanes(dbsession, pending_race) -> int:
+    """Fill every empty enabled lane of the pending race from the queue (#143). Returns how
+    many were filled. Drivers withdrawn from this race are skipped (fill_lane_from_queue)."""
+    lanes = dbsession.exec(select(Lane).where(Lane.enabled == True).order_by(Lane.lane_number)).all()  # noqa: E712
+    filled = sum(1 for lane in lanes if fill_lane_from_queue(dbsession, pending_race, lane.lane_number))
+    if filled:
+        rebuild_queue_behind_head(dbsession, pending_race)
+    return filled
 
 
 def clear_session_withdrawals(dbsession, session_id: int, driver_id: int):
