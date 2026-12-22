@@ -1269,7 +1269,8 @@ def get_session_results(session_id: int, dbsession: SessionDep):
 @app.get("/settings")
 def get_app_settings(dbsession: SessionDep):
     stored = {row.key: row.value for row in dbsession.exec(select(AppSetting)).all()}
-    return {**app_settings.DEFAULTS, **{k: v for k, v in stored.items() if k in app_settings.DEFAULTS}}
+    return {**app_settings.DEFAULTS, **{k: v for k, v in stored.items() if k in app_settings.DEFAULTS},
+            "detected_base_url": app_settings.detected_base_url(settings.PUBLIC_URL_FILE)}
 
 
 @app.put("/settings")

@@ -29,4 +29,14 @@ if [ -f "$new.crt" ] && [ -f "$new.key" ] && ! cmp -s "$new.crt" "$DIR/certs/ful
     docker exec react sh -c '/docker-entrypoint.d/40-https.sh && nginx -s reload' || true
     echo "Installed a new certificate for $CERT_HOSTNAME."
 fi
+# Tells the API the address for the welcome page's QR code, but only while it would work:
+# a trusted certificate, in date, for a name that resolves to this machine.
+ip=$(getent ahostsv4 "$CERT_HOSTNAME" | awk 'NR==1 {print $1}') || ip=
+mkdir -p "$DIR/public"
+if [ -z "${ACME_SERVER:-}" ] && [ -n "$ip" ] && hostname -I | tr ' ' '\n' | grep -qxF "$ip" &&
+    openssl x509 -checkend 0 -noout -in "$DIR/certs/fullchain.pem" >/dev/null 2>&1; then
+    echo "https://$CERT_HOSTNAME" > "$DIR/public/public_url"
+else
+    rm -f "$DIR/public/public_url"
+fi
 exit $status

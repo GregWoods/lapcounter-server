@@ -147,6 +147,7 @@ services:
       - MQTT_HOSTNAME=mosquitto
     volumes:
       - car_images:/usr/src/app/media/cars
+      - ./public:/run/lapcounter:ro   # public_url, written by deploy/https/renew-cert.sh
     restart: unless-stopped
     depends_on:
       migrate:

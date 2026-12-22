@@ -24,7 +24,7 @@ export default function Welcome() {
     if (!settings) return <div className="welcome-page" />;
 
     const wifi = wifiQrPayload(settings);
-    const url = meetingUrl(settings.public_base_url, window.location.origin);
+    const url = meetingUrl(settings.public_base_url, settings.detected_base_url, window.location.origin);
 
     return (
         <div className="welcome-page">

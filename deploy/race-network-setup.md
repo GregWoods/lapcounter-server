@@ -543,7 +543,7 @@ renews it whenever it has internet (the puck's WAN cable is in), using the
 1. **Puck:** `HIJACK=0 APP_NAME=race.example.com sh openwrt-ap-setup.sh` (see Part 1;
    `HIJACK=0` keeps real DNS for the next two steps).
 2. **Pi:** copy `compose.race.yaml` to `/opt/lapcounter/compose.yaml` and deploy
-   the react image.
+   the react and api images.
 3. **Renewal**, with the puck in build mode:
    ```powershell
    scp -r deploy/https greg@192.168.8.3:/tmp/
@@ -554,8 +554,9 @@ renews it whenever it has internet (the puck's WAN cable is in), using the
 4. **With `acmedns`** (the default), that first run fails and prints a CNAME for
    `_acme-challenge.race.example.com`. Add it at your DNS provider (not proxied),
    then run the script again. You only do this once.
-5. **Settings → public address:** `https://race.example.com`, for the welcome
-   page's QR code.
+5. Nothing to set for the welcome page's QR code: once the certificate is
+   installed and the name resolves to the Pi, the script passes the address to the
+   API. An address typed in **Settings → Public base URL** still wins.
 
 `acmedns` uses the free service at `auth.acme-dns.io`: the Pi holds a login that
 can change only that one check record. If you would rather not depend on it,
