@@ -15,4 +15,6 @@ class Settings(BaseSettings):
     # The broker the race_state subscriber reads (#79).
     MQTT_HOSTNAME: str = "mosquitto"
     MQTT_PORT: int = 1883
+    # Written on the race Pi by deploy/https/renew-cert.sh; absent everywhere else.
+    PUBLIC_URL_FILE: str = "/run/lapcounter/public_url"
     model_config = SettingsConfigDict(env_file=".env")

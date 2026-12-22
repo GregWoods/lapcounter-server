@@ -14,8 +14,9 @@ export function wifiQrPayload({ wifi_ssid, wifi_password, wifi_security }) {
 
 // The address the second QR code points at: deliberately the bare site address, with no
 // meeting id, so it is short enough to type by hand. "/" redirects to the meeting in
-// progress. public_base_url (a Settings override) wins over the page's own origin, which
-// is wrong when the TV loaded the page via localhost.
-export function meetingUrl(publicBaseUrl, origin) {
-    return publicBaseUrl || origin;
+// progress. public_base_url (a Settings override) wins, then the https address the API
+// detected from the Pi's certificate, then the page's own origin, which is wrong when the
+// TV loaded the page via localhost.
+export function meetingUrl(publicBaseUrl, detectedBaseUrl, origin) {
+    return publicBaseUrl || detectedBaseUrl || origin;
 }

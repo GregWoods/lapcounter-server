@@ -9,8 +9,12 @@
 // so the API accepts any origin rather than one exact URL (see main.py's CORSMiddleware).
 const host = window.location.hostname;
 
-export const API_URL = `http://${host}:8000`;
-export const MQTT_URL = `ws://${host}:8080`;
+// Over HTTPS the browser refuses plain http:// and ws://, so nginx in the react image serves
+// the API and broker on the page's own origin (react/nginx/).
+const secure = window.location.protocol === 'https:';
+
+export const API_URL = secure ? `${window.location.origin}/backend` : `http://${host}:8000`;
+export const MQTT_URL = secure ? `wss://${window.location.host}/mqtt` : `ws://${host}:8080`;
 
 // Still a build-time value: it is a path on the API, not an address.
 export const CAR_MEDIA_FOLDER = import.meta.env.VITE_CAR_MEDIA_FOLDER ?? 'media/cars';

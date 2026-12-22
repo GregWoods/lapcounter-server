@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useLoaderData, Link } from 'react-router-dom';
 import { House, LogOut, Camera } from 'lucide-react';
 import { useAdminAuth } from '../../contexts/adminAuth';
-import { onCarImgError } from '../CarPicker/carImages.js';
+import { carImageUrl, onCarImgError } from '../CarPicker/carImages.js';
 import { resizePhoto } from './resizePhoto.js';
 import '../Admin/Admin.css';
 import './Cars.css';
@@ -131,7 +131,7 @@ function CarPhoto({ car, onUploaded }) {
         <div className="cars-photo">
             <button type="button" className="cars-photo-button" onClick={() => input.current?.click()}
                 disabled={busy} title={car.has_photo ? 'Change photo' : 'Add a photo'}>
-                <img src={car.url} alt={car.name} onError={onCarImgError} />
+                <img src={carImageUrl(car.picture)} alt={car.name} onError={onCarImgError} />
                 <span className="cars-photo-overlay">
                     <Camera size={18} /> {busy ? 'Uploading…' : car.has_photo ? 'Change' : 'Add photo'}
                 </span>
