@@ -40,6 +40,9 @@ COPY --from=build-step /app/dist /usr/share/nginx/html
 # leave a blank page.
 
 COPY ./nginx.conf /etc/nginx/conf.d/default.conf
+COPY ./nginx/app.conf /etc/nginx/snippets/app.conf
+# Adds the HTTPS server at container start, only if a certificate is mounted.
+COPY --chmod=755 ./nginx/40-https.sh /docker-entrypoint.d/40-https.sh
 
-EXPOSE 80
+EXPOSE 80 443
 CMD ["nginx", "-g", "daemon off;"]

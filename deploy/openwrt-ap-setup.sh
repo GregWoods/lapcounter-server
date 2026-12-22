@@ -22,6 +22,10 @@ WIFI_KEY="racenight2026"
 # with 424MB of RAM running eight containers; the puck is otherwise idle, so the
 # portal lives here and port 80 on the Pi stays free.
 PORTAL_URL="http://${ROUTER_IP}/index.html"
+# Optional second name for the Pi, e.g. a domain you hold an HTTPS certificate for:
+#     APP_NAME=race.example.com sh openwrt-ap-setup.sh
+# It is remembered, so later runs without APP_NAME keep it.
+APP_NAME="${APP_NAME:-$(uci -q get dhcp.appname.name || true)}"
 
 # The captive-portal DNS hijack resolves EVERY name to this router, which also
 # breaks apt/docker/apk on anything using it as a resolver.
@@ -141,6 +145,12 @@ while uci -q delete dhcp.@domain[0]; do :; done
 uci add dhcp domain >/dev/null
 uci set dhcp.@domain[-1].name='race'
 uci set dhcp.@domain[-1].ip="${PI_IP}"
+# A local record beats the hijack below, so this resolves to the Pi in both modes.
+if [ -n "${APP_NAME}" ]; then
+    uci set dhcp.appname=domain
+    uci set dhcp.appname.name="${APP_NAME}"
+    uci set dhcp.appname.ip="${PI_IP}"
+fi
 
 echo "==> Committing"
 uci commit system

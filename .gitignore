@@ -31,3 +31,7 @@ mosquitto/log/
 
 # Car photos uploaded through the Cars page in dev (#147); the built-in ones are tracked.
 api/app/media/cars/car-*
+
+# Your own HTTPS setup (deploy/https/): never committed, the repo is public
+cert.env
+*.pem

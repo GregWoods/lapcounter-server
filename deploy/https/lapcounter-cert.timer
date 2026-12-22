@@ -1,0 +1,10 @@
+[Unit]
+Description=Renew the lapcounter HTTPS certificate whenever the Pi is online
+
+[Timer]
+# Hourly, so a few hours online before a meet is enough. Nothing happens until it is due.
+OnBootSec=3min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

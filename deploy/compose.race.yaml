@@ -5,7 +5,7 @@
 #   - addresses are 192.168.8.3, matching the puck's DHCP reservation
 #   - React is published on 8087
 #   - dbwriter is included (it has no published image, so it builds from source)
-#   - port 80 is deliberately left FREE: the captive portal runs on the puck,
+#   - React also takes ports 80 and 443; the captive portal runs on the puck,
 #     not here, to save RAM on a 424MB machine
 #
 # NOTE ON ADDRESSES: nothing here pins one. React derives the API and MQTT addresses
@@ -119,6 +119,10 @@ services:
     container_name: react
     ports:
       - 8087:80            # nginx (image is now built from Dockerfile.prod)
+      - 80:80              # so the Pi's name works with no port number
+      - 443:443            # answers only when ./certs holds a certificate
+    volumes:
+      - ./certs:/etc/nginx/certs:ro   # filled by deploy/push-cert.ps1
     # No address vars: see the note at the top of this file. Only the admin PIN is
     # still inlined at build time (react/build-and-push-react.ps1).
     restart: unless-stopped
