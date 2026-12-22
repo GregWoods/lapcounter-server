@@ -30,10 +30,10 @@ if [ -f "$new.crt" ] && [ -f "$new.key" ] && ! cmp -s "$new.crt" "$DIR/certs/ful
     echo "Installed a new certificate for $CERT_HOSTNAME."
 fi
 # Tells the API the address for the welcome page's QR code, but only while it would work:
-# a trusted certificate, in date, for a name that resolves to this machine.
+# a trusted certificate for this name, installed and in date, and a name that resolves to this machine.
 ip=$(getent ahostsv4 "$CERT_HOSTNAME" | awk 'NR==1 {print $1}') || ip=
 mkdir -p "$DIR/public"
-if [ -z "${ACME_SERVER:-}" ] && [ -n "$ip" ] && hostname -I | tr ' ' '\n' | grep -qxF "$ip" &&
+if [ -z "${ACME_SERVER:-}" ] && cmp -s "$new.crt" "$DIR/certs/fullchain.pem" && [ -n "$ip" ] && hostname -I | tr ' ' '\n' | grep -qxF "$ip" &&
     openssl x509 -checkend 0 -noout -in "$DIR/certs/fullchain.pem" >/dev/null 2>&1; then
     echo "https://$CERT_HOSTNAME" > "$DIR/public/public_url"
 else
