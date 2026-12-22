@@ -5,7 +5,7 @@
 -- Loaded by python sampledata.py (or psql -f database/sampledata.sql), onto a database
 -- the migrate service has already built (#84).
 INSERT INTO cars (id, name, car_model_id, tyre_id, magnet, modifications_notes, weight_added, chip_hardware_id, chip_firmware_id, picture, rfid) 
-    VALUES (1, 'Porsche Red/Black', 1, 1, false, '', 20.0, 1, 1, 'GT_Porsche_White.jpg', '')
+    VALUES (1, 'Porsche White', (SELECT id FROM car_models WHERE name = 'Scalextric Porsche 996 White "The Stig" (Porsche)'), 1, false, '', 20.0, 1, 1, 'GT_Porsche_White.jpg', '')
     ON CONFLICT (id) DO NOTHING;
 INSERT INTO cars (id, name, car_model_id, tyre_id, magnet, modifications_notes, weight_added, chip_hardware_id, chip_firmware_id, picture, rfid) 
     VALUES (2, 'Porsche Red/silver', 1, 1, false, '', 20.0, 1, 1, 'GT_Porsche_RedSilver.jpg', '') 
