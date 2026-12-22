@@ -31,6 +31,18 @@ class AppSettingsUpdate(BaseModel):
     ble_powerbase_address: Optional[str] = None
 
 
+def detected_base_url(path: str) -> str:
+    """The https address of this installation, as written by deploy/https/renew-cert.sh
+    while it holds a certificate that works. Empty when there is none. Not a stored
+    setting: public_base_url, typed by the operator, still wins."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            url = f.read().strip().rstrip("/")
+    except OSError:
+        return ""
+    return url if url.startswith("https://") and len(url) <= 255 else ""
+
+
 def validate_update(update: AppSettingsUpdate) -> dict:
     """Return the {key: value} pairs to store, or raise ValueError describing the problem."""
     changes = {k: v for k, v in update.model_dump().items() if v is not None}

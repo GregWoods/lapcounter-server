@@ -75,10 +75,10 @@ export default function Settings() {
                             <input
                                 value={form.public_base_url}
                                 onChange={set('public_base_url')}
-                                placeholder="http://192.168.8.3:8088"
+                                placeholder={form.detected_base_url || 'http://192.168.8.3:8088'}
                             />
                         </div>
-                        <p className="admin-form-hint">Used for the meeting QR code instead of the address this page was loaded from.</p>
+                        <p className="admin-form-hint">Used for the meeting QR code. Left blank, it uses the Pi&apos;s HTTPS name if it has one, else the address the page was loaded from.</p>
                         <div className="admin-form-actions">
                             <span className="admin-form-hint">{status}</span>
                             <button type="submit" className="admin-btn-primary">Save</button>

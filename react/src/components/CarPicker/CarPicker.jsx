@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, X } from 'lucide-react';
 import { API_URL } from '../../endpoints.js';
-import { onCarImgError } from './carImages.js';
+import { carImageUrl, onCarImgError } from './carImages.js';
 import './CarPicker.css';
 
 // Lane colours (the `lanes` table's CSS names) that need dark text on them.
@@ -84,7 +84,7 @@ export default function CarPicker({ lane, laneColor, currentCarId, onPick, onBac
                             style={mark ? { '--lane-color': mark.color } : undefined}
                             onClick={() => onPick(car)}
                         >
-                            <img src={car.url} alt={car.name ?? 'Car'} onError={onCarImgError} />
+                            <img src={carImageUrl(car.picture)} alt={car.name ?? 'Car'} onError={onCarImgError} />
                             {mark && <span className="carpicker-car-label">{mark.label}</span>}
                         </button>
                     );

@@ -470,7 +470,7 @@ and pop it open.
 
 The Pi has 424 MB of RAM and eight containers; the puck is otherwise idle. So the
 portal is served by a second **uhttpd** instance on the puck rather than an nginx
-container on the Pi. This costs nothing on the Pi and leaves its port 80 free.
+container on the Pi. This costs nothing on the Pi.
 
 Consequences:
 
@@ -503,10 +503,11 @@ Verify:
 (Invoke-WebRequest http://192.168.8.1/generate_204 -MaximumRedirection 0 -SkipHttpErrorCheck).StatusCode
 ```
 
-Probes are plain HTTP, so there are no certificate problems. **Do not serve
-HTTPS anywhere on this network** — you cannot get a valid certificate for a
-private address offline, and a self-signed one turns every page into a warning
-and breaks the portal browser entirely.
+Probes are plain HTTP, so there are no certificate problems. **The portal stays
+on plain HTTP, and never use a self-signed certificate** — it turns every page
+into a warning and breaks the portal browser entirely. The app itself can also
+be served over HTTPS with a real certificate: see
+[A name and HTTPS](#a-name-and-https-optional).
 
 ### The landing page must be simple
 
@@ -527,6 +528,47 @@ poster telling people to choose *Stay connected*.
 splash, then lets the client through so the probes can be answered *correctly*
 afterwards, and the device stops nagging. Only worth enabling if the simple
 version proves annoying in practice.
+
+---
+
+## A name and HTTPS (optional)
+
+Without this the app is at `http://192.168.8.3:8087/`, which keeps working either
+way. With it, it is also at `https://race.example.com/`.
+
+You need a domain you own. The Pi gets a Let's Encrypt certificate itself and
+renews it whenever it has internet (the puck's WAN cable is in), using the
+**DNS-01** check, which works for a machine the internet can't reach.
+
+1. **Puck:** `HIJACK=0 APP_NAME=race.example.com sh openwrt-ap-setup.sh` (see Part 1;
+   `HIJACK=0` keeps real DNS for the next two steps).
+2. **Pi:** copy `compose.race.yaml` to `/opt/lapcounter/compose.yaml` and deploy
+   the react and api images.
+3. **Renewal**, with the puck in build mode:
+   ```powershell
+   scp -r deploy/https greg@192.168.8.3:/tmp/
+   ssh -t greg@192.168.8.3 "sudo sh /tmp/https/install.sh"
+   ssh -t greg@192.168.8.3 "sudo nano /opt/lapcounter/cert.env"
+   ssh -t greg@192.168.8.3 "sudo /opt/lapcounter/renew-cert.sh"
+   ```
+4. **With `acmedns`** (the default), that first run fails and prints a CNAME for
+   `_acme-challenge.race.example.com`. Add it at your DNS provider (not proxied),
+   then run the script again. You only do this once.
+5. Nothing to set for the welcome page's QR code: once the certificate is
+   installed and the name resolves to the Pi, the script passes the address to the
+   API. An address typed in **Settings → Public base URL** still wins.
+
+`acmedns` uses the free service at `auth.acme-dns.io`: the Pi holds a login that
+can change only that one check record. If you would rather not depend on it,
+`cert.env` can name your DNS provider instead, with its API token on the Pi.
+
+**To check before a meet** that renewal is working:
+`ssh greg@192.168.8.3 "journalctl -u lapcounter-cert -n 30"`. Nothing warns you if
+it has been failing. An expired certificate (90 days, 64 from February 2027, 45 from 2028) puts
+a full-page warning on every device; fall back to the plain `http://` address.
+
+A device that ignores the network's DNS (a VPN such as Tailscale, or a fixed
+"private DNS" provider) may not find the name.
 
 ---
 

@@ -1,6 +1,6 @@
 import pytest
 
-from app_settings import AppSettingsUpdate, validate_update
+from app_settings import AppSettingsUpdate, detected_base_url, validate_update
 
 
 def test_only_sent_fields_are_returned():
@@ -44,3 +44,12 @@ def test_powerbase_address_can_be_cleared():
 def test_powerbase_address_must_be_a_mac():
     with pytest.raises(ValueError):
         validate_update(AppSettingsUpdate(ble_powerbase_address="EF:2A"))
+
+
+def test_detected_base_url(tmp_path):
+    file = tmp_path / "public_url"
+    assert detected_base_url(str(file)) == ""
+    file.write_text("https://race.example.com\n")
+    assert detected_base_url(str(file)) == "https://race.example.com"
+    file.write_text("http://race.example.com")
+    assert detected_base_url(str(file)) == ""
