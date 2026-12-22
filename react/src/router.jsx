@@ -2,6 +2,7 @@ import { createBrowserRouter, redirect } from 'react-router-dom';
 import App from './App.jsx'
 import NextRace from './components/NextRace/NextRace.jsx'
 import Results from './components/Results/Results.jsx'
+import SessionHome from './components/SessionHome/SessionHome.jsx'
 import Register from './components/Register/Register.jsx'
 import Meetings from './components/Admin/Meetings.jsx'
 import Sessions from './components/Admin/Sessions.jsx'
@@ -84,6 +85,8 @@ const router = createBrowserRouter([
         children: [
             { index: true, element: <MeetingHome /> },
             { path: "welcome", element: <Welcome /> },
+            // One component for both, so /s follows whichever session is current.
+            { path: "s/:sessionId?", element: <SessionHome /> },
             {
                 path: "sessions",
                 element: <RequireAdmin><Sessions /></RequireAdmin>,

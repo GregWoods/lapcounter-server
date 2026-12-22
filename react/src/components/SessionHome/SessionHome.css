@@ -1,0 +1,28 @@
+/* On top of Results.css: the columns Results doesn't have. */
+
+.lane-chip-wrap { background: none !important; }
+
+.lane-chip {
+    display: inline-block;
+    width: 1.4em;
+    line-height: 1.4em;
+    border-radius: 0.25em;
+    text-align: center;
+    font-size: 0.85em;
+    font-weight: bold;
+}
+
+.results-table th.session-upcoming { color: #777; }
+.results-table td.session-upcoming { text-align: center !important; padding-left: 0.3rem !important; padding-right: 0.3rem !important; }
+
+/* The live race: a tinted column, big enough to read from across a room on a TV. */
+.results-table th.session-live { color: #fff; background: #163a22; }
+.results-table td.session-live {
+    background: #112818;
+    white-space: nowrap;
+    padding-left: 0.5rem !important;
+    padding-right: 0.5rem !important;
+}
+.live-badge { display: block; font-size: 0.7em; color: #4ade80; text-transform: uppercase; }
+.live-position { display: inline-block; min-width: 2.2em; margin-left: 0.4em; font-size: 1.2rem; font-weight: bold; }
+.live-detail { display: inline-block; min-width: 4em; font-weight: 400; color: #ddd; }
