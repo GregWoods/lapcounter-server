@@ -20,7 +20,7 @@ SSID="Scalextric"
 WIFI_KEY="racenight2026"
 # The captive portal is served BY THIS ROUTER, not by the Pi. The Pi is a 3A+
 # with 424MB of RAM running eight containers; the puck is otherwise idle, so the
-# portal lives here and port 80 on the Pi stays free.
+# portal lives here, and the Pi publishes the app on its own port 80.
 PORTAL_URL="http://${ROUTER_IP}/index.html"
 # Optional second name for the Pi, e.g. a domain you hold an HTTPS certificate for:
 #     APP_NAME=race.example.com sh openwrt-ap-setup.sh

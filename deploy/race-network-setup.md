@@ -470,7 +470,7 @@ and pop it open.
 
 The Pi has 424 MB of RAM and eight containers; the puck is otherwise idle. So the
 portal is served by a second **uhttpd** instance on the puck rather than an nginx
-container on the Pi. This costs nothing on the Pi and leaves its port 80 free.
+container on the Pi. This costs nothing on the Pi.
 
 Consequences:
 
@@ -540,7 +540,8 @@ You need a domain you own. The Pi gets a Let's Encrypt certificate itself and
 renews it whenever it has internet (the puck's WAN cable is in), using the
 **DNS-01** check, which works for a machine the internet can't reach.
 
-1. **Puck:** `APP_NAME=race.example.com sh openwrt-ap-setup.sh` (see Part 1).
+1. **Puck:** `HIJACK=0 APP_NAME=race.example.com sh openwrt-ap-setup.sh` (see Part 1;
+   `HIJACK=0` keeps real DNS for the next two steps).
 2. **Pi:** copy `compose.race.yaml` to `/opt/lapcounter/compose.yaml` and deploy
    the react image.
 3. **Renewal**, with the puck in build mode:
@@ -562,7 +563,7 @@ can change only that one check record. If you would rather not depend on it,
 
 **To check before a meet** that renewal is working:
 `ssh greg@192.168.8.3 "journalctl -u lapcounter-cert -n 30"`. Nothing warns you if
-it has been failing. An expired certificate (90 days, 64 from February 2027) puts
+it has been failing. An expired certificate (90 days, 64 from February 2027, 45 from 2028) puts
 a full-page warning on every device; fall back to the plain `http://` address.
 
 A device that ignores the network's DNS (a VPN such as Tailscale, or a fixed
