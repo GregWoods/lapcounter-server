@@ -18,7 +18,11 @@ const showInRacePositionInfo = (position, lapsRemaining, p1LapsRemaining) => {
     const line2 = lapsRemaining;
     return (
         <div className="lapsremaining emphasized">
-            <div className="timelbl">{line1}</div>
+            {/* Landscape shows the long label, portrait the short one (DriverCard.css). */}
+            <div className="timelbl">
+                <span className="lbl-long">{line1}</span>
+                <span className="lbl-short">Laps left</span>
+            </div>
             <div className="laps">{line2}</div>
         </div>
     );        

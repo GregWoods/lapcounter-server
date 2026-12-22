@@ -93,6 +93,8 @@
     margin-bottom: 0.3rem;
 }
 
+.drivercard .lbl-short { display: none; }
+
 /* Same yellow used by the full-screen yellow-flag overlay (YellowFlag.css), so a
    penalized driver's card reads as part of the same event, not an unrelated warning. */
 .penaltynotice {
@@ -104,4 +106,116 @@
     padding: 0.6em 0.2em;
     margin: 0 0.25rem 0.3rem 0.25rem;
     border-radius: 0.3em;
+}
+
+
+/* ---- Portrait (#82): see LapCounter.css. A card is a row, not a column. ----
+   Three columns: the car photo and the laps column run full height; between them the
+   name strip (lane colour) sits over the lap times (pale tint). The laps column has its
+   own muted lane colour (--laps-bg, DriverColors.css) so it never joins the name strip
+   in an L. It is as wide as its content, and its number reserves two digits, so every
+   row's column is the same width and the edges line up down the screen.
+   Type is sized from the card itself (container query units): cqh keeps it inside the
+   row's height, cqw inside its width, whichever is tighter. */
+@media (orientation: portrait) {
+    .drivercard {
+        container-type: size;
+        width: 100%;
+        height: calc(100% / 6 - 1.2vw);
+        left: 0;
+        top: 100%;            /* hidden: just below the bottom edge, ready to slide up */
+        border-radius: 2.8vw;
+        display: grid;
+        grid-template-columns: 24% minmax(0, 1fr) auto;
+        grid-template-rows: 42% 1fr;
+        grid-template-areas:
+            "img name  laps"
+            "img times laps";
+        transition: top 0.5s;
+    }
+
+    .drivercard[data-order="1"].show { left: 0; top: 0; }
+    .drivercard[data-order="2"].show { left: 0; top: calc(100% / 6); }
+    .drivercard[data-order="3"].show { left: 0; top: calc(100% * 2 / 6); }
+    .drivercard[data-order="4"].show { left: 0; top: calc(100% * 3 / 6); }
+    .drivercard[data-order="5"].show { left: 0; top: calc(100% * 4 / 6); }
+    .drivercard[data-order="6"].show { left: 0; top: calc(100% * 5 / 6); }
+
+    .drivername {
+        grid-area: name;
+        padding: 0 1cqw;
+        border-radius: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 0;
+    }
+    .drivername div {
+        font-size: min(9.6cqw, 35cqh);
+        line-height: 1.2;     /* room for descenders (g, y) inside overflow: hidden */
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+    }
+
+    .carimg { grid-area: img; }
+
+    .drivercontent {
+        grid-area: times;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 3cqw;
+        padding: 0 2cqw;
+        min-width: 0;
+    }
+    .drivercontent > div { flex: 1 1 0; min-width: 0; }
+
+    .drivercard .time {
+        font-size: min(8.6cqw, 31cqh);
+        line-height: 0.95;
+        margin-top: 0.2cqh;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.01em;
+    }
+    .drivercard .timelbl {
+        font-size: min(3.8cqw, 14cqh);
+        line-height: 1;
+    }
+    .fastestlaptime { padding: 0; border-radius: 0; }
+    .lastlaptime { margin-bottom: 0; }
+    .penaltynotice { font-size: min(5cqw, 16cqh); margin: 0; padding: 0.4em 0.2em; flex: 1; }
+
+    .drivercard .lapsremaining.emphasized {
+        grid-area: laps;
+        background-color: var(--laps-bg);
+        color: white;
+        margin-top: 0;
+        padding: 0.5cqh 1cqw;
+        border-radius: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        overflow: hidden;
+    }
+    /* .emphasized outranks DriverCardPosition.css's landscape label size. */
+    .drivercard .lapsremaining.emphasized .timelbl {
+        font-size: min(3.8cqw, 14cqh);
+        line-height: 1.05;
+        color: rgba(255, 255, 255, 0.88);
+        /* A longer translated label wraps rather than widening the column. */
+        white-space: normal;
+        max-width: 6em;
+        text-align: center;
+    }
+    .drivercard .lbl-long { display: none; }
+    .drivercard .lbl-short { display: inline; }
+    .lapsremaining div.laps {
+        font-size: min(12cqw, 44cqh);
+        line-height: 1;
+        min-width: 2ch;       /* room for two digits, so every row matches */
+        font-variant-numeric: tabular-nums;
+    }
 }

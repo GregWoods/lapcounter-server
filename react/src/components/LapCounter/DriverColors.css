@@ -1,4 +1,9 @@
+/* --laps-bg: a muted version of each lane colour for the portrait laps column
+   (DriverCard.css). All six share one OKLCH lightness (L 0.52, chroma <= 0.08), so the
+   same white text reads equally on every lane (~5.5:1). The white lane gets a neutral grey. */
+
 .driver1 {
+    --laps-bg: #91574e;
     background-color: rgb(255, 206, 206);
     color: rgb(0, 0, 0)
 }
@@ -9,6 +14,7 @@
 
 
 .driver2 {
+    --laps-bg: #4e7549;
     background-color: rgb(198, 253, 200);
     color: rgb(0, 0, 0)
 }
@@ -20,6 +26,7 @@
 
 
 .driver3 {
+    --laps-bg: #536897;
     background-color: rgb(198, 200, 255);
     color: rgb(0, 0, 0)
 }
@@ -31,6 +38,7 @@
 
 
 .driver4 {
+    --laps-bg: #75692f;
     background-color: rgb(254, 255, 173);
     color: rgb(0, 0, 0)
 }
@@ -42,6 +50,7 @@
 
 
 .driver5 {
+    --laps-bg: #885f34;
     background-color: rgb(252, 193, 138);
     color: rgb(0, 0, 0)
 }
@@ -53,6 +62,7 @@
 
 
 .driver6 {
+    --laps-bg: #696969;
     background-color: rgb(185, 185, 185);
     color: rgb(0, 0, 0)
 }
