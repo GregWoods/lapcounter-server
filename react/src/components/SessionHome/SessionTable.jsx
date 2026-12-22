@@ -1,10 +1,11 @@
 import { posClass, fmtLap } from '../Results/resultsFormat.js';
 
-// Lane colour is how a driver finds their car, so upcoming races show it.
+// Lane colour is how a driver finds their car, so upcoming races show it. No lane number:
+// drivers don't know it, and it reads like the points in the finished races' cells.
 function LaneChip({ lane }) {
     return (
         <span className={`driver${lane} lane-chip-wrap`}>
-            <span className="emphasized lane-chip">{lane}</span>
+            <span className="emphasized lane-chip" />
         </span>
     );
 }

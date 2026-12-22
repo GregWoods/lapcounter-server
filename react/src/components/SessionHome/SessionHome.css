@@ -4,12 +4,10 @@
 
 .lane-chip {
     display: inline-block;
-    width: 1.4em;
-    line-height: 1.4em;
+    width: 1.2em;
+    height: 1.2em;
     border-radius: 0.25em;
-    text-align: center;
-    font-size: 0.85em;
-    font-weight: bold;
+    vertical-align: middle;
 }
 
 .results-table th.session-upcoming { color: #777; }
