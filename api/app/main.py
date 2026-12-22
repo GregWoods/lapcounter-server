@@ -22,6 +22,7 @@ from next_race import _build_race_setup, get_drivers_for_next_race_sql, assign_d
 from next_race import set_session_lane_car, session_lane_cars, rebuild_queue_behind_head, fill_empty_lanes
 from points import session_points_rows
 import app_settings
+import session_races
 import cars as cars_module
 import race_lifecycle
 import race_state_subscriber
@@ -1260,6 +1261,33 @@ def get_session_results(session_id: int, dbsession: SessionDep):
     if not race_session:
         raise HTTPException(status_code=404, detail="Session not found")
     return build_session_results(race_session, dbsession)
+
+
+@app.get("/sessions/{session_id}/races")
+def get_session_races(session_id: int, dbsession: SessionDep):
+    """Every race of any session, in order, with lineups and Finished results (#159)."""
+    race_session = dbsession.get(RaceSession, session_id)
+    if not race_session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    races = dbsession.exec(select(Race).where(Race.session_id == session_id)).all()
+    race_ids = [r.id for r in races]
+    driver_races = dbsession.exec(select(DriverRace).where(DriverRace.race_id.in_(race_ids))).all()
+    # Counted in the database, for Finished races only: phones will call this during a race.
+    finished_ids = {r.id for r in races if r.state == 'Finished'}
+    lap_stats = {driver_race_id: (count, best) for driver_race_id, count, best in dbsession.exec(
+        select(DriverLap.driver_race_id, func.count(), func.min(DriverLap.lap_time))
+        .where(DriverLap.driver_race_id.in_([dr.id for dr in driver_races if dr.race_id in finished_ids]),
+               DriverLap.outcome == 'counted')
+        .group_by(DriverLap.driver_race_id)
+    ).all()}
+    penalties = dbsession.exec(select(RacePenalty).where(RacePenalty.race_id.in_(race_ids))).all()
+    names = {md.driver_id: md.driver_name for md in dbsession.exec(
+        select(MeetingDriver).where(MeetingDriver.meeting_id == race_session.meeting_id)).all()}
+    lane_colors = {lane.lane_number: lane.color for lane in dbsession.exec(select(Lane)).all()}
+    car_ids = {dr.car_id for dr in driver_races if dr.car_id is not None}
+    car_pictures = {c.id: c.picture for c in dbsession.exec(select(Car).where(Car.id.in_(car_ids))).all()}
+    return session_races.build_session_races(race_session, races, driver_races, names, lane_colors,
+                                             car_pictures, lap_stats, penalties)
 
 
 # === Installation settings ===
