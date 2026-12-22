@@ -120,7 +120,7 @@ All models use SQLModel (SQLAlchemy + Pydantic). No SQLModel relationships are d
 
 **Sessions:**
 - `GET /sessions?meeting_id=N` — all sessions, optionally filtered by meeting
-- `GET /sessions/{id}/races` — every race of any session in order (Abandoned ones left out), each with its lineup; position, points, net laps, best lap and DNS for Finished races only (`session_races.py`, #159)
+- `GET /sessions/{id}/races` — every race of any session in order (Abandoned ones left out), each with its lineup; position, points, net laps, best lap for Finished races only, and DNS in Points sessions only (`session_races.py`, #159)
 
 **Drivers:**
 - `GET /drivers/` — paginated list (offset/limit)

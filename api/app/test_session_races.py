@@ -22,12 +22,19 @@ def entry(id, race_id, driver_id, lane, position=None, car_id=None):
 
 
 def lap(driver_race_id, lap_time):
-    return Row(driver_race_id=driver_race_id, lap_time=lap_time)
+    return (driver_race_id, lap_time)
+
+
+def stats(laps):
+    times = {}
+    for driver_race_id, lap_time in laps:
+        times.setdefault(driver_race_id, []).append(lap_time)
+    return {k: (len(v), min(v)) for k, v in times.items()}
 
 
 def build(races, driver_races, laps=(), penalties=(), session_type='Points'):
     return build_session_races(session(session_type), races, driver_races, {1: 'Ann', 2: 'Bo', 3: 'Cy'},
-                               {1: 'red', 2: 'green', 3: 'blue'}, {7: 'white.jpg'}, laps, penalties)
+                               {1: 'red', 2: 'green', 3: 'blue'}, {7: 'white.jpg'}, stats(laps), penalties)
 
 
 def test_finished_race_has_its_result():
@@ -66,6 +73,18 @@ def test_fastest_lap_session_has_no_points():
     out = build([race(10, 1, 'Finished')], [entry(100, 10, 1, 1, position=1)], session_type='FastestLap')
     assert out['races'][0]['drivers'][0]['points'] is None
     assert out['races'][0]['drivers'][0]['position'] == 1
+
+
+def test_fastest_lap_driver_without_a_lap_is_not_dns():
+    out = build([race(10, 1, 'Finished')], [entry(100, 10, 1, 1, position=1), entry(101, 10, 2, 2)],
+                laps=[lap(100, 5.0)], session_type='FastestLap')
+    bo = out['races'][0]['drivers'][1]
+    assert (bo['position'], bo['laps'], bo['dns']) == (None, 0, False)
+
+
+def test_race_with_no_stored_result_has_no_points():
+    out = build([race(10, 1, 'Finished')], [entry(100, 10, 1, 1)])
+    assert out['races'][0]['drivers'][0]['points'] is None
 
 
 def test_races_are_in_order_without_abandoned_ones():

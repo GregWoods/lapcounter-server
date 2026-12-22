@@ -10,17 +10,16 @@ from points import calculate_race_points
 
 
 def build_session_races(race_session, races, driver_races, names: dict, lane_colors: dict,
-                        car_pictures: dict, laps, penalties) -> dict:
+                        car_pictures: dict, lap_stats: dict, penalties) -> dict:
     """races: the session's Race rows. driver_races: their DriverRace rows. names:
-    driver_id -> meeting display name. laps: the counted DriverLap rows of those
-    driver_races. penalties: their RacePenalty rows.
+    driver_id -> meeting display name. lap_stats:
+    driver_race_id -> (counted laps, best lap), absent for none. penalties: their RacePenalty rows.
 
     An Abandoned race (#124) was replaced by another with the same number, so it is left
     out. A result (position, points, laps, best_lap, dns) is given for Finished races
-    only: a Running race's numbers come from race_state over MQTT."""
-    lap_times = defaultdict(list)
-    for lap in laps:
-        lap_times[lap.driver_race_id].append(float(lap.lap_time))
+    only: a Running race's numbers come from race_state over MQTT. DNS is for Points
+    sessions only: in Fastest Lap an unranked driver may well have started, without
+    setting a lap."""
 
     penalty_laps = defaultdict(int)
     for penalty in penalties:
@@ -45,7 +44,7 @@ def build_session_races(race_session, races, driver_races, names: dict, lane_col
 
         drivers = []
         for dr in lineup:
-            times = lap_times.get(dr.id, [])
+            lap_count, best_lap = lap_stats.get(dr.id, (0, None))
             position = dr.position if finished else None
             drivers.append({
                 "driver_id": dr.driver_id,
@@ -55,11 +54,11 @@ def build_session_races(race_session, races, driver_races, names: dict, lane_col
                 "car_picture": car_pictures.get(dr.car_id),
                 "position": position,
                 "points": calculate_race_points(race_session.scoring_method, race_session.scoring_points,
-                                                position) if finished and scored else None,
+                                                position) if has_results and scored else None,
                 # Net of lap penalties, as race_state counts them, so it can be negative.
-                "laps": len(times) - penalty_laps[(race.id, dr.driver_id)] if finished else None,
-                "best_lap": round(min(times), 3) if finished and times else None,
-                "dns": has_results and dr.position is None,
+                "laps": lap_count - penalty_laps[(race.id, dr.driver_id)] if finished else None,
+                "best_lap": round(float(best_lap), 3) if finished and best_lap is not None else None,
+                "dns": scored and has_results and dr.position is None,
             })
 
         races_out.append({
