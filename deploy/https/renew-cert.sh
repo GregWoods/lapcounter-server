@@ -9,13 +9,13 @@ LEGO_IMAGE=goacme/lego:v5.10.3     # pinned: the command line changes between ma
 
 [ -f "$DIR/cert.env" ] || { echo "No $DIR/cert.env - HTTPS not set up."; exit 0; }
 . "$DIR/cert.env"
-: "${CERT_HOSTNAME:?set it in cert.env}" "${ACME_EMAIL:?}" "${DNS_PROVIDER:?}"
+: "${CERT_HOSTNAME:?set it in cert.env}" "${DNS_PROVIDER:?}"
 
 # Public resolver: a local DNS server that overrides your domain would hide the CNAME.
 # 30: must stay well under a certificate's whole life (45 days from 2028), or every run renews.
 status=0
 docker run --rm --env-file "$DIR/cert.env" -v "$DIR/lego:/data" "$LEGO_IMAGE" run \
-    --path /data --accept-tos --email "$ACME_EMAIL" --domains "$CERT_HOSTNAME" \
+    --path /data --accept-tos --domains "$CERT_HOSTNAME" ${ACME_EMAIL:+--email "$ACME_EMAIL"} \
     --dns "$DNS_PROVIDER" --dns.resolvers 1.1.1.1:53 --renew-days 30 \
     ${ACME_SERVER:+--server "$ACME_SERVER"} || status=$?
 
