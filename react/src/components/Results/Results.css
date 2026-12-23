@@ -2,7 +2,7 @@
     min-height: 100vh;
     background: #111;
     color: #fff;
-    padding: 4px 40px 20px 56px;
+    padding: 4px 12px 20px;
 }
 
 .results-header {
@@ -12,6 +12,8 @@
     margin-bottom: 16px;
     position: relative;
 }
+
+.results-header .home-icon-link { margin-right: 0; }
 
 .results-header h1 {
     font-size: 1.6rem;
@@ -52,6 +54,11 @@
 }
 
 
+/* The second table is empty when everyone fits in the first, in either orientation. */
+.results-columns--single .results-column:nth-child(2) {
+    display: none;
+}
+
 @media (orientation: landscape) {
     .results-page {
         height: 100vh;
@@ -75,16 +82,12 @@
 
     .results-columns--wide,
     .results-columns--single {
-        margin-right: -40px;
+        margin-right: -12px;
     }
 
     /* Everyone fits in the first column: don't leave half the width to an empty one */
     .results-columns--single .results-column:first-child {
         flex: 1 1 100%;
-    }
-
-    .results-columns--single .results-column:nth-child(2) {
-        display: none;
     }
 
     .results-columns--wide .results-column {

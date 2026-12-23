@@ -39,10 +39,7 @@ body {
 }
 
 .home-icon-link {
-  position: absolute;
-  right: 100%;
-  top: 50%;
-  transform: translateY(-50%);
+  flex-shrink: 0;
   margin-right: 14px;
   color: #555;
   display: inline-flex;

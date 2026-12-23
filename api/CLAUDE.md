@@ -120,6 +120,7 @@ All models use SQLModel (SQLAlchemy + Pydantic). No SQLModel relationships are d
 
 **Sessions:**
 - `GET /sessions?meeting_id=N` — all sessions, optionally filtered by meeting
+- `GET /sessions/{id}/results` (and `/sessions/current/results`) — Results rows, in total-points order. Points sessions also give `avg_points` (per race raced; DNS races don't count), `avg_position` and `avg_position_tied`: higher average first, then more races raced, equal on both shares a position (`points.py`)
 - `GET /sessions/{id}/races` — every race of any session in order (Abandoned ones left out), each with its lineup; position, points, net laps, best lap for Finished races only, and DNS in Points sessions only (`session_races.py`, #159)
 
 **Drivers:**

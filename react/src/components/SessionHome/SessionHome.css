@@ -1,0 +1,128 @@
+/* On top of Results.css: the columns Results doesn't have. */
+
+/* The race numbers stay put while a long list scrolls down under them. */
+.session-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #111;
+    box-shadow: 0 2px #444;
+}
+.session-table thead th:is(.posn-col, .driver-col, .total-col, .avg-col, .raced-col) { z-index: 3; }
+
+/* Points per race decides the order, so it is the big number and the total is secondary.
+   Sticky like its neighbours; SplitColumns measures each column's left offset. */
+.results-table .avg-col,
+.results-table .avg-cell {
+    position: sticky;
+    z-index: 1;
+    background: #111;
+    text-align: right;
+}
+.results-table thead th.avg-col { color: #fff; text-align: right; padding-left: 0.5rem; }
+.results-table td.avg-cell {
+    padding-left: 0.5rem;
+    color: #fff;
+    font-size: 1.35rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.results-table tbody tr:hover .avg-cell { background: #1e1e1e; }
+.results-table.session-table.results-table--points .total-cell { font-size: 1.05rem; font-weight: 400; color: #aaa; }
+
+/* A phone held upright has no room to freeze five columns: the races would be hidden behind
+   them. Pts and Raced go under the driver's name; Fastest Lap keeps its Best Lap column. */
+.driver-sub { display: none; }
+
+@media (orientation: portrait) {
+    .results-table.session-table :is(.raced-col, .raced-cell),
+    .results-table.session-table.results-table--points :is(.total-col, .total-cell) { display: none; }
+    .driver-sub { display: block; font-size: 0.7rem; font-weight: 400; color: #999; }
+}
+
+/* Race cells. Points are what matters, so a finished race is a dark box holding the points
+   with a small bar in the lane colour under it (that is how a driver finds their car).
+   A race still to come is only a lane-colour pill, a large solid one for the next or live race.
+   The lane colours are lighter than on the lane cards so that they show on black. */
+.session-table td.position-cell {
+    padding: 4px 3px !important;
+    text-align: center !important;
+}
+
+/* --lane-text: what can be read on the lane colour. */
+.lane-c1 { --lane: #d92b2b; --lane-text: #fff; }
+.lane-c2 { --lane: #22a616; --lane-text: #000; }
+.lane-c3 { --lane: #4a5cff; --lane-text: #fff; }
+.lane-c4 { --lane: #ffe033; --lane-text: #000; }
+.lane-c5 { --lane: #e08a10; --lane-text: #000; }
+.lane-c6 { --lane: #fff; --lane-text: #000; }
+
+.res-box {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-width: 2.4em;
+    padding: 4px 6px 6px;
+    background: #262626;
+    border-radius: 0.5em;
+}
+.res-num { line-height: 1.15; color: #cfcfcf; font-weight: 400; }
+.results-table--points .res-num { font-size: 1.3rem; }
+/* Podium places: bold white, not gold, silver and bronze, which lane colours can't be told from. */
+.results-table td.pos-first .res-num,
+.results-table td.pos-second .res-num,
+.results-table td.pos-third .res-num { color: #fff; font-weight: 700; }
+.results-table td.pos-dns .res-num { color: #777; font-size: 1rem; }
+
+.lane-bar {
+    display: block;
+    width: 1.5em;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--lane);
+}
+
+.lane-pill {
+    display: inline-block;
+    vertical-align: middle;
+    width: 1.5em;
+    height: 0.6em;
+    border-radius: 0.3em;
+    background: var(--lane);
+    opacity: 0.5;
+}
+/* The same size empty (next) and holding a position (live). */
+.lane-pill--big {
+    width: 3em;
+    height: 1.8em;
+    line-height: 1.8em;
+    border-radius: 0.9em;
+    opacity: 1;
+    color: var(--lane-text);
+    font-weight: 700;
+    text-align: center;
+}
+
+/* The next race to run: a lighter column, with a badge, to find at a glance. */
+.results-table th.session-next, .results-table td.session-next { background: #1e1e1e; }
+.results-table th.session-upcoming.session-next { color: #fff; }
+.next-badge {
+    display: block;
+    width: max-content;
+    margin: 2px auto 0;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: #fff;
+    color: #000;
+    font-size: 0.65em;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+}
+
+.results-table th.session-upcoming { color: #777; }
+
+/* The live race: a tinted column. */
+.results-table th.session-live { color: #fff; background: #163a22; }
+.results-table td.session-live { background: #112818; }
+.live-badge { display: block; white-space: nowrap; font-size: 0.7em; color: #4ade80; text-transform: uppercase; }
