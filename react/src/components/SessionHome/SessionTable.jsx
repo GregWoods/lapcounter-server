@@ -53,8 +53,10 @@ function RaceCell({ race, entry, fastestLap, next }) {
 export default function SessionTable({ rows, races, sessionType, live, currentRaceId, scrollRef }) {
     const fastestLap = sessionType === 'FastestLap';
     const running = live.state !== null && live.state !== 'ArmedForStart';
-    // No race is live: the current one is the next to run.
-    const nextRaceId = live.raceId == null ? currentRaceId : null;
+    // No race is live: the current one is the next to run, unless it has already started and
+    // lapdata has gone quiet.
+    const notStarted = races.find(r => r.race_id === currentRaceId)?.state === 'NotStarted';
+    const nextRaceId = live.raceId == null && notStarted ? currentRaceId : null;
     return (
         <div className="results-column" ref={scrollRef}>
             <table className={`results-table session-table ${fastestLap ? 'results-table--fastestlap' : 'results-table--points'}`}>
@@ -82,7 +84,11 @@ export default function SessionTable({ rows, races, sessionType, live, currentRa
                     {rows.map(d => (
                         <tr key={d.driver_id}>
                             <td className="posn-cell">{d.position ?? '–'}</td>
-                            <td className="driver-name-cell">{d.driver_name}</td>
+                            <td className="driver-name-cell">
+                                {d.driver_name}
+                                {/* Portrait only, where the Pts and Raced columns are hidden. */}
+                                {!fastestLap && <span className="driver-sub">{d.total ?? 0} pts · {d.raced} raced</span>}
+                            </td>
                             <td className={`total-cell${fastestLap ? ' fl-lap' : ''}`}>
                                 {fastestLap ? fmtLap(d.total) : d.total ?? '–'}
                             </td>

@@ -107,9 +107,12 @@ export default function SessionHome() {
         if (currentRaceId == null) return;
         document.querySelectorAll('.results-column').forEach(column => {
             const header = column.querySelector('[data-current-race]');
-            const frozen = column.querySelector('thead th.raced-col');
-            if (!header || !frozen) return;
-            const hidden = header.getBoundingClientRect().left - frozen.getBoundingClientRect().right;
+            if (!header) return;
+            // The right edge of the frozen columns; which of them show depends on orientation.
+            const frozen = [...column.querySelectorAll('thead th')]
+                .filter(th => th.matches('.posn-col, .driver-col, .total-col, .avg-col, .raced-col'));
+            const edge = Math.max(...frozen.map(th => th.getBoundingClientRect().right));
+            const hidden = header.getBoundingClientRect().left - edge;
             // One race back stays visible, for context.
             column.scrollLeft += hidden - header.offsetWidth;
         });

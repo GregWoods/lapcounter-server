@@ -30,6 +30,16 @@
 .results-table tbody tr:hover .avg-cell { background: #1e1e1e; }
 .results-table.session-table.results-table--points .total-cell { font-size: 1.05rem; font-weight: 400; color: #aaa; }
 
+/* A phone held upright has no room to freeze five columns: the races would be hidden behind
+   them. Pts and Raced go under the driver's name; Fastest Lap keeps its Best Lap column. */
+.driver-sub { display: none; }
+
+@media (orientation: portrait) {
+    .results-table.session-table :is(.raced-col, .raced-cell),
+    .results-table.session-table.results-table--points :is(.total-col, .total-cell) { display: none; }
+    .driver-sub { display: block; font-size: 0.7rem; font-weight: 400; color: #999; }
+}
+
 /* Race cells. Points are what matters, so a finished race is a dark box holding the points
    with a small bar in the lane colour under it (that is how a driver finds their car).
    A race still to come is only a lane-colour pill, a large solid one for the next or live race.
