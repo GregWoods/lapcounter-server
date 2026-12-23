@@ -73,7 +73,7 @@
 .dp-rival-foot { display: flex; justify-content: space-between; align-items: flex-end; font-weight: 700; }
 .dp-rival-pos { font-size: calc(15 * var(--u)); }
 .dp-gap { font-size: calc(7.65 * var(--u)); line-height: 0.95; text-align: right; }
-.dp-gap small { display: block; margin-bottom: calc(0.45 * var(--u)); font-size: calc(5.1 * var(--u)); line-height: 1.3; font-weight: 400; opacity: 0.85; }
+.dp-gap small { display: block; margin-bottom: calc(-0.55 * var(--u)); font-size: calc(5.1 * var(--u)); line-height: 1.5; font-weight: 400; opacity: 0.85; }
 
 .dp-me {
     flex: 114 1 0;
