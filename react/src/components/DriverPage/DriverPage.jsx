@@ -42,6 +42,8 @@ function CarImage({ picture }) {
 // A Fastest Lap driver who isn't in this race has no lane, so no lane colour.
 const laneClass = (lane) => (lane ? `driver${lane}` : 'dp-nolane');
 
+const Flag = () => <div className="dp-flag" role="img" aria-label="Finished" />;
+
 // The car ahead or behind. An empty one holds the space when there is nobody there.
 function Rival({ rival, empty }) {
     if (!rival) return <section className="dp-rival dp-rival--empty">{empty}</section>;
@@ -52,10 +54,12 @@ function Rival({ rival, empty }) {
                 <div className="dp-rival-name">{rival.name}</div>
                 <div className="dp-rival-foot">
                     <span className="dp-rival-pos">P{rival.position}</span>
-                    <span className="dp-gap">
-                        {rival.gap}
-                        {rival.gapNote && <small>{rival.gapNote}</small>}
-                    </span>
+                    {rival.finished ? <Flag /> : (
+                        <span className="dp-gap">
+                            {rival.gap}
+                            {rival.gapNote && <small>{rival.gapNote}</small>}
+                        </span>
+                    )}
                 </div>
             </div>
         </section>
@@ -150,8 +154,12 @@ export default function DriverPage() {
                             <div className="dp-me-gap">
                                 {me.penalty && <span className="dp-penalty">{me.penalty}</span>}
                             </div>
-                            <span className="dp-me-label">{me.countLabel}</span>
-                            <strong className="dp-count">{me.count}</strong>
+                            {me.finished ? <Flag /> : (
+                                <>
+                                    <span className="dp-me-label">{me.countLabel}</span>
+                                    <strong className="dp-count">{me.count}</strong>
+                                </>
+                            )}
                         </div>
                     </section>
                     <Rival rival={view.behind} empty={me.position ? view.noneBehind : ''} />

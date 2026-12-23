@@ -35,6 +35,7 @@ function raceView(raceState, driverId) {
         return {
             name: r.driver_name, lane: r.lane, picture: r.car_picture,
             position: standing ? mine + offset : r.position,
+            finished: r.finished,
             ...raceGap(own?.driver_id === r.driver_id ? own : null, side === 'behind'),
         };
     };
@@ -43,6 +44,7 @@ function raceView(raceState, driverId) {
         me: {
             name: d.driver_name, lane: d.lane, picture: d.car_picture,
             position: mine,
+            finished: d.finished,
             noPosition: finished ? 'DNS' : '–',
             lastLap: d.last_lap, bestLap: d.best_lap,
             raceBest: d.is_race_fastest_lap,
@@ -69,6 +71,7 @@ function fastestLapView(raceState, driverId) {
         if (!r) return null;
         return {
             name: r.driver_name, lane: r.lane, picture: r.car_picture, position: r.position,
+            finished: raceState.state === 'Finished' && r.in_current_race,
             gap: `${behind ? '+' : '−'}${gap.seconds.toFixed(3)}s`, gapNote: 'best lap',
         };
     };
@@ -77,6 +80,7 @@ function fastestLapView(raceState, driverId) {
         me: {
             name: d.driver_name, lane: d.lane, picture: d.car_picture,
             position: d.position,
+            finished: raceState.state === 'Finished' && d.in_current_race,
             noPosition: '–',
             lastLap: d.current_race_laps?.[0], bestLap: d.session_fastest_lap,
             raceBest: d.position === 1,
