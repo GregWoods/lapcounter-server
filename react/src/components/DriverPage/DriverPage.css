@@ -28,7 +28,6 @@
     gap: calc(3.6 * var(--u));
     height: calc(14.4 * var(--u));
     padding: 0 calc(4.1 * var(--u)) 0 calc(4.4 * var(--u));
-    background: #111;
 }
 .dp-header a { color: #999; display: flex; }
 .dp-header a svg { width: calc(5.6 * var(--u)); height: calc(5.6 * var(--u)); }
@@ -53,14 +52,21 @@
 .dp-car { min-width: 0; min-height: 0; overflow: hidden; }
 .dp-car img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.25); }
 
-/* The sections share the height in the mockup's proportions, with black rules between. */
-.dp-rival { flex: 43 1 0; min-height: 0; display: grid; grid-template-columns: 38.5% 1fr; grid-template-rows: minmax(0, 1fr); }
-.dp-rival--empty { display: flex; align-items: center; justify-content: center; color: #555; font-size: calc(5 * var(--u)); }
+/* Three rounded cards, sharing the height in the mockup's proportions. */
+.dp-rival, .dp-me {
+    min-height: 0;
+    margin: 0 calc(2.05 * var(--u));
+    border-radius: calc(5.1 * var(--u));
+    overflow: hidden;
+}
+.dp-rival { flex: 38.5 1 0; display: grid; grid-template-columns: calc(38.5 * var(--u)) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.dp-rival:last-child { margin-bottom: calc(2.05 * var(--u)); }
+.dp-rival--empty { display: flex; align-items: center; justify-content: center; background: #111; color: #555; font-size: calc(5 * var(--u)); }
 .dp-rival-info {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: calc(1.8 * var(--u)) calc(4.1 * var(--u)) calc(2.7 * var(--u));
+    padding: calc(2 * var(--u)) calc(4.1 * var(--u)) calc(3.2 * var(--u)) calc(4.2 * var(--u));
     min-width: 0;
 }
 .dp-rival-name { font-size: calc(9.8 * var(--u)); line-height: 1.25; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -71,17 +77,17 @@
 
 .dp-me {
     flex: 114 1 0;
-    min-height: 0;
-    margin: calc(0.77 * var(--u)) 0;
+    margin-top: calc(4.6 * var(--u));
+    margin-bottom: calc(4.6 * var(--u));
     display: grid;
-    grid-template-columns: 48.7% 1fr;
+    grid-template-columns: calc(48.7 * var(--u)) minmax(0, 1fr);
     grid-template-rows: calc(18 * var(--u)) minmax(0, 1fr);
 }
 .dp-me-name {
     grid-column: 1 / -1;
-    padding: 0 calc(4.3 * var(--u));
+    padding: 0 calc(4.6 * var(--u));
     font-size: calc(13.8 * var(--u));
-    line-height: calc(19 * var(--u));
+    line-height: calc(18.3 * var(--u));
     font-weight: 700;
     white-space: nowrap;
     overflow: hidden;
@@ -89,26 +95,40 @@
 }
 .dp-me-left { display: flex; flex-direction: column; min-height: 0; }
 .dp-me-left .dp-car { flex: 1; }
+
+/* Lap times in pills, on the card's own colour. */
 .dp-times {
     flex: none;
     display: flex;
     flex-direction: column;
     align-items: center;
-    height: calc(51 * var(--u));
-    padding-top: calc(3 * var(--u));
-    background: var(--laps-bg);
-    color: #fff;
+    height: calc(50.8 * var(--u));
+    padding-top: calc(1.1 * var(--u));
 }
-.dp-times span { font-size: calc(6.4 * var(--u)); line-height: calc(8 * var(--u)); opacity: 0.9; }
-.dp-times strong { font-size: calc(11.8 * var(--u)); line-height: calc(12.6 * var(--u)); font-weight: 700; }
-.dp-times strong + span { margin-top: calc(5 * var(--u)); }
-.dp-me-right { display: flex; flex-direction: column; align-items: flex-start; padding-left: calc(4.2 * var(--u)); min-height: 0; overflow: hidden; }
-.dp-pos { margin-top: calc(4.6 * var(--u)); font-size: calc(25.6 * var(--u)); font-weight: 700; }
+.dp-times span { font-size: calc(6.2 * var(--u)); line-height: calc(7.9 * var(--u)); opacity: 0.75; }
+.dp-times strong {
+    box-sizing: border-box;
+    width: calc(43 * var(--u));
+    height: calc(15.9 * var(--u));
+    border: calc(0.77 * var(--u)) solid var(--laps-bg);
+    border-radius: calc(8 * var(--u));
+    font-size: calc(11 * var(--u));
+    line-height: calc(14 * var(--u));
+    font-weight: 700;
+    text-align: center;
+}
+/* The same colours as the race screen: a driver's best lap, and the race's fastest. */
+.dp-times strong.dp-best { background: #0f7a2c; border-color: #000; color: #fff; }
+.dp-times strong.dp-race-best { background: #6a1b9a; border-color: #000; color: #fff; }
+.dp-times strong + span { margin-top: calc(0.2 * var(--u)); }
+
+.dp-me-right { display: flex; flex-direction: column; align-items: center; min-height: 0; overflow: hidden; white-space: nowrap; }
+.dp-pos { margin-top: calc(6.1 * var(--u)); font-size: calc(33.5 * var(--u)); font-weight: 700; }
 /* The space between position and laps, where a penalty is shown. */
-.dp-me-gap { height: calc(22.8 * var(--u)); display: flex; align-items: center; }
-.dp-penalty { font-size: calc(5.4 * var(--u)); font-weight: 700; color: #9b0000; }
-.dp-me-label { font-size: calc(5.9 * var(--u)); line-height: calc(7.2 * var(--u)); opacity: 0.75; }
-.dp-count { margin-top: calc(-1 * var(--u)); font-size: calc(28 * var(--u)); font-weight: 700; }
+.dp-me-gap { height: calc(7.6 * var(--u)); display: flex; align-items: center; }
+.dp-penalty { font-size: calc(4.6 * var(--u)); font-weight: 700; color: #9b0000; }
+.dp-me-label { font-size: calc(6.4 * var(--u)); line-height: calc(7.6 * var(--u)); opacity: 0.75; }
+.dp-count { margin-top: calc(-4.8 * var(--u)); font-size: calc(35.6 * var(--u)); font-weight: 700; }
 
 .dp-nolane { --laps-bg: #444; background: #999; color: #000; }
 .dp-nolane .emphasized { background: #333; color: #fff; }

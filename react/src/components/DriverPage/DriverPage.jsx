@@ -94,6 +94,7 @@ export default function DriverPage() {
 
     const view = driverView(raceState, driverId);
     const me = view?.me;
+    const bestClass = me?.bestLap ? (me.raceBest ? 'dp-race-best' : 'dp-best') : '';
     const name = me?.name ?? session?.name ?? 'Driver';
     const total = session ? Math.max(0, ...session.races.map(r => r.race_number)) : 0;
     const subtitle = session
@@ -129,8 +130,10 @@ export default function DriverPage() {
                         <div className="dp-me-left">
                             <CarImage picture={me.picture} />
                             <div className="dp-times">
-                                <span>Last lap</span><strong>{fmt(me.lastLap)}</strong>
-                                <span>Fastest lap</span><strong>{fmt(me.bestLap)}</strong>
+                                <span>Last lap</span>
+                                <strong className={me.lastLap && me.lastLap === me.bestLap ? bestClass : ''}>{fmt(me.lastLap)}</strong>
+                                <span>Fastest lap</span>
+                                <strong className={bestClass}>{fmt(me.bestLap)}</strong>
                             </div>
                         </div>
                         <div className="dp-me-right">

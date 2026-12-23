@@ -8,7 +8,7 @@ const STATUS = {
 
 // behind: the car is behind, so its gap reads "+".
 function raceGap(gap, behind) {
-    if (gap?.laps) return { gap: `${gap.laps} lap${gap.laps === 1 ? '' : 's'}`, gapNote: behind ? 'behind' : 'ahead' };
+    if (gap?.laps) return { gap: `${behind ? '+' : '−'}${gap.laps} lap${gap.laps === 1 ? '' : 's'}` };
     if (gap?.seconds == null) return { gap: '–' };
     return { gap: `${behind ? '+' : '−'}${gap.seconds.toFixed(1)}s`, gapNote: 'same lap' };
 }
@@ -45,6 +45,7 @@ function raceView(raceState, driverId) {
             position: mine,
             noPosition: finished ? 'DNS' : '–',
             lastLap: d.last_lap, bestLap: d.best_lap,
+            raceBest: d.is_race_fastest_lap,
             countLabel: d.finished ? 'Laps done' : 'Laps left',
             count: d.finished ? d.laps_completed : d.laps_remaining,
             penalty: d.penalty_notice ? `Penalty −${d.penalty_notice.amount} lap${d.penalty_notice.amount === 1 ? '' : 's'}` : null,
@@ -78,6 +79,7 @@ function fastestLapView(raceState, driverId) {
             position: d.position,
             noPosition: '–',
             lastLap: d.current_race_laps?.[0], bestLap: d.session_fastest_lap,
+            raceBest: d.position === 1,
             countLabel: 'Laps this race',
             count: d.in_current_race ? d.current_race_laps.length : '–',
         },
