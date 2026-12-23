@@ -23,8 +23,10 @@ const fmt = (t) => (t ? t.toFixed(3) : '–');
 function CarImage({ picture }) {
     const generic = `${CAR_MEDIA_URL}/GT_AA_Generic.jpg`;
     return (
-        <img className="dp-car" alt="" src={picture ? `${CAR_MEDIA_URL}/${picture}` : generic}
-            onError={(e) => { e.target.onerror = null; e.target.src = generic; }} />
+        <div className="dp-car">
+            <img alt="" src={picture ? `${CAR_MEDIA_URL}/${picture}` : generic}
+                onError={(e) => { e.target.onerror = null; e.target.src = generic; }} />
+        </div>
     );
 }
 
@@ -133,8 +135,10 @@ export default function DriverPage() {
                         </div>
                         <div className="dp-me-right">
                             <strong className="dp-pos">{me.position ? `P${me.position}` : me.noPosition}</strong>
-                            {me.penalty && <span className="dp-penalty">{me.penalty}</span>}
-                            <span>{me.countLabel}</span>
+                            <div className="dp-me-gap">
+                                {me.penalty && <span className="dp-penalty">{me.penalty}</span>}
+                            </div>
+                            <span className="dp-me-label">{me.countLabel}</span>
                             <strong className="dp-count">{me.count}</strong>
                         </div>
                     </section>
