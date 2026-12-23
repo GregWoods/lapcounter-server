@@ -51,6 +51,8 @@ function raceView(raceState, driverId) {
         },
         ahead: mine ? rival('ahead', -1) : null,
         behind: mine ? rival('behind', 1) : null,
+        // Others may still be behind who hadn't crossed the line when you last did.
+        noneBehind: mine && (!standing || mine === drivers.length) ? 'Nobody behind' : '–',
     };
 }
 
@@ -81,6 +83,7 @@ function fastestLapView(raceState, driverId) {
         },
         ahead: rival(d.gap_ahead, false),
         behind: rival(d.gap_behind, true),
+        noneBehind: 'Nobody behind',
     };
 }
 

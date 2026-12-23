@@ -55,6 +55,8 @@ class DriverState:
     lap_times: list = field(default_factory=list)  # all real lap times in order
     # Lights-out to the crossing that ended each of those laps, for the gaps (#11).
     lap_marks: list = field(default_factory=list)
+    # Race time of the first crossing, whatever it was: when the car started (#11).
+    first_mark: Optional[float] = None
     # (race time, laps) of each lap penalty, so a standing can count only those charged
     # by then (#11).
     penalty_marks: list = field(default_factory=list)
@@ -479,6 +481,10 @@ class RaceManager:
             return 0.0
         return self.race_start.since_go(driver.last_crossing, self.anchors)[0]
 
+    def _mark_start(self, driver: DriverState, crossing: Crossing):
+        if driver.first_mark is None and self.race_start is not None:
+            driver.first_mark = self.race_start.since_go(crossing, self.anchors)[0]
+
     def standing(self, driver: DriverState) -> Optional[dict]:
         """Where `driver` stood when they last completed a lap (#11): their position, and
         the cars then directly ahead and behind with the gaps to them. A driver's own page
@@ -489,6 +495,8 @@ class RaceManager:
         A gap's `laps` is how many whole laps apart the two were, else `seconds` is the
         time between them completing the same lap: this driver's lap for the car ahead,
         and the lap before for the car behind, which normally hadn't finished this one.
+        A car that hadn't crossed the line by then has no place in it, so is nobody's
+        neighbour.
         Both are unset when that can't be said, e.g. just after passing. None before the
         first lap, and for a recovered race, which has lost laps' times."""
         if self.recovered or not driver.lap_marks:
@@ -506,10 +514,11 @@ class RaceManager:
             return d.lap_marks[index] if 0 <= index < len(d.lap_marks) else None
 
         def last_mark(d: DriverState) -> float:
-            return max((m for m in d.lap_marks if m <= now), default=0.0)
+            return max((m for m in d.lap_marks if m <= now), default=d.first_mark)
 
-        order = sorted(self.drivers.values(),
-                       key=lambda d: (not d.has_started, -done(d), last_mark(d), d.lane))
+        started = [d for d in self.drivers.values()
+                   if d.first_mark is not None and d.first_mark <= now]
+        order = sorted(started, key=lambda d: (-done(d), last_mark(d), d.lane))
         index = order.index(driver)
         lap = done(driver)
 
@@ -618,6 +627,7 @@ class RaceManager:
             # start-line crossing does — otherwise a car that has plainly started would
             # sort on a race time of 0.0 and could never be marked suspended.
             driver.crossings += 1
+            self._mark_start(driver, crossing)
             if driver.last_crossing is None:
                 driver.last_crossing = crossing
             self._apply_yellow_lap_penalty(driver, crossing)
@@ -631,6 +641,7 @@ class RaceManager:
             return None
 
         driver.crossings += 1
+        self._mark_start(driver, crossing)
 
         # Discard the first crossing when count_first_crossing is False.
         # This covers the case where the grid is just before the S/F line and the

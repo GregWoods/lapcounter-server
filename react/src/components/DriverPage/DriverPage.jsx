@@ -72,12 +72,13 @@ export default function DriverPage() {
                 if (!current) return;
                 const { races } = await getJson(`/sessions/${current.id}/races`);
                 const name = races.flatMap(r => r.drivers).find(d => d.driver_id === driverId)?.driver_name;
-                if (!stale) setSession({ number: sessions.indexOf(current) + 1, races, name });
+                if (stale) return;
+                setSession({ number: sessions.indexOf(current) + 1, races, name });
+                loadedRef.current = true;
             } catch { /* the header just shows less */ }
         };
         // Spread out after the first, so every phone doesn't ask the Pi at the same instant.
         const timer = setTimeout(load, loadedRef.current ? Math.random() * 3000 : 0);
-        loadedRef.current = true;
         return () => { stale = true; clearTimeout(timer); };
     }, [meeting.id, driverId, raceId]);
 
@@ -137,7 +138,7 @@ export default function DriverPage() {
                             <strong className="dp-count">{me.count}</strong>
                         </div>
                     </section>
-                    <Rival rival={view.behind} empty={me.position ? 'Nobody behind' : ''} />
+                    <Rival rival={view.behind} empty={me.position ? view.noneBehind : ''} />
                 </>
             )}
         </div>

@@ -1251,7 +1251,7 @@ def test_the_car_behind_is_named_without_a_gap_on_lap_one():
     race = gap_race()
     cross(race, (1, 5.0), (2, 6.2))
 
-    assert standing(race, 1) == {'position': 1, 'ahead': None, 'behind': near(2)}
+    assert standing(race, 1) == {'position': 1, 'ahead': None, 'behind': None}
 
 
 def test_a_lapped_car_is_a_lap_behind_for_both():
@@ -1290,3 +1290,32 @@ def test_fastest_lap_gaps_are_between_neighbouring_best_laps():
     assert by_id[1]['gap_behind'] == {'driver_id': 2, 'seconds': 0.4}
     assert by_id[2]['gap_ahead'] == {'driver_id': 1, 'seconds': 0.4}
     assert by_id[3]['gap_ahead'] is None and by_id[3]['gap_behind'] is None
+
+
+def three_cars(**kwargs):
+    return new_race(target_laps=20, n_drivers=3, **kwargs)
+
+
+def test_the_leaders_car_behind_does_not_change_as_others_finish_lap_one():
+    race = three_cars(count_first_crossing=True)
+    cross(race, (1, 5.0))
+    before = standing(race, 1)
+    cross(race, (3, 5.2), (2, 5.8))
+    assert standing(race, 1) == before
+
+    cross(race, (1, 10.0))
+    assert standing(race, 1)['behind']['driver_id'] == 3
+
+
+def test_cars_on_no_laps_are_ordered_by_when_they_crossed_the_start_line():
+    race = three_cars(count_first_crossing=False)
+    cross(race, (1, 1.0), (3, 1.2), (2, 1.8), (1, 6.0))
+
+    assert standing(race, 1)['behind']['driver_id'] == 3
+
+
+def test_a_car_that_never_starts_is_nobodys_neighbour():
+    race = three_cars(count_first_crossing=True)
+    cross(race, (1, 5.0), (2, 5.5), (1, 10.0), (2, 10.5))
+
+    assert standing(race, 2)['behind'] is None
