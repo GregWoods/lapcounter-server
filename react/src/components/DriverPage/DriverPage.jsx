@@ -42,7 +42,25 @@ function CarImage({ picture }) {
 // A Fastest Lap driver who isn't in this race has no lane, so no lane colour.
 const laneClass = (lane) => (lane ? `driver${lane}` : 'dp-nolane');
 
-const Flag = () => <div className="dp-flag" role="img" aria-label="Finished" />;
+// 5 by 4 squares of 8 units in a black frame, all in one drawing so that they scale as one
+// and stay square at any size.
+const FLAG_SQUARES = [...Array(20).keys()]
+    .map(i => ({ col: i % 5, row: Math.floor(i / 5) }))
+    .filter(({ col, row }) => (col + row) % 2 === 0);
+
+// `frame` is in the same units: the small flag's is thicker for its size.
+function Flag({ frame }) {
+    const width = 40 + 2 * frame;
+    const height = 32 + 2 * frame;
+    return (
+        <svg className="dp-flag" viewBox={`0 0 ${width} ${height}`} shapeRendering="crispEdges" role="img" aria-label="Finished">
+            <rect width={width} height={height} />
+            {FLAG_SQUARES.map(({ col, row }) => (
+                <rect key={`${col}-${row}`} x={frame + col * 8} y={frame + row * 8} width="8" height="8" fill="#fff" />
+            ))}
+        </svg>
+    );
+}
 
 // The car ahead or behind. An empty one holds the space when there is nobody there.
 function Rival({ rival, empty }) {
@@ -54,7 +72,7 @@ function Rival({ rival, empty }) {
                 <div className="dp-rival-name">{rival.name}</div>
                 <div className="dp-rival-foot">
                     <span className="dp-rival-pos">P{rival.position}</span>
-                    {rival.finished ? <Flag /> : (
+                    {rival.finished ? <Flag frame={2} /> : (
                         <span className="dp-gap">
                             {rival.gap}
                             {rival.gapNote && <small>{rival.gapNote}</small>}
@@ -154,7 +172,7 @@ export default function DriverPage() {
                             <div className="dp-me-gap">
                                 {me.penalty && <span className="dp-penalty">{me.penalty}</span>}
                             </div>
-                            {me.finished ? <Flag /> : (
+                            {me.finished ? <Flag frame={1} /> : (
                                 <>
                                     <span className="dp-me-label">{me.countLabel}</span>
                                     <strong className="dp-count">{me.count}</strong>

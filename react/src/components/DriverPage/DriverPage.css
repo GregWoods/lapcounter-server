@@ -132,17 +132,9 @@
 .dp-me-label { font-size: calc(6.4 * var(--u)); line-height: calc(7.6 * var(--u)); opacity: 0.75; }
 .dp-count { margin-top: calc(-4 * var(--u)); font-size: calc(35.6 * var(--u)); font-weight: 700; }
 
-/* The chequered flag of a finished driver: 5 by 4 squares of --square in a black frame. */
-.dp-flag {
-    --square: calc(4.1 * var(--u));
-    --frame: calc(1.03 * var(--u));
-    flex: none;
-    width: calc(5 * var(--square));
-    height: calc(4 * var(--square));
-    border: var(--frame) solid #000;
-    background: repeating-conic-gradient(#000 0 25%, #fff 0 50%) 0 0 / calc(2 * var(--square)) calc(2 * var(--square));
-}
-.dp-me-right .dp-flag { --square: calc(8.2 * var(--u)); margin-top: calc(-0.7 * var(--u)); }
+/* The chequered flag of a finished driver. */
+.dp-flag { flex: none; width: calc(22.6 * var(--u)); height: auto; fill: #000; }
+.dp-me-right .dp-flag { width: calc(43.1 * var(--u)); margin-top: calc(-0.7 * var(--u)); }
 /* The finished mockup sets the position a little lower. */
 .dp-me-right:has(.dp-flag) .dp-pos { margin-top: calc(7.2 * var(--u)); }
 
