@@ -3,7 +3,6 @@
 // Display only: positions and gaps are lapdata's, from race_state.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useRouteLoaderData } from 'react-router-dom';
-import { House } from 'lucide-react';
 import MqttSubscriber from '../MqttSubscriber.jsx';
 import useLapdataAlive from '../hooks/useLapdataAlive.js';
 import useLayer1Status from '../hooks/useLayer1Status.js';
@@ -19,6 +18,16 @@ const getJson = (path) => fetch(`${API_URL}${path}`).then(r => {
 });
 
 const fmt = (t) => (t ? t.toFixed(3) : '–');
+
+// The mockup's house, drawn here: lucide's current one is a different shape.
+function HomeIcon() {
+    return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+            <path d="M9 22V12h6v10" />
+        </svg>
+    );
+}
 
 function CarImage({ picture }) {
     const generic = `${CAR_MEDIA_URL}/GT_AA_Generic.jpg`;
@@ -111,7 +120,7 @@ export default function DriverPage() {
                 onLayer1StatusMessage={layer1.onLayer1Status}
             />
             <header className="dp-header">
-                <Link to={`${base}/s`} title="Session"><House /></Link>
+                <Link to={`${base}/s`} title="Session"><HomeIcon /></Link>
                 <div>
                     <div className="dp-title">{name}</div>
                     <div className="dp-subtitle">{subtitle}</div>

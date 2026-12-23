@@ -25,13 +25,13 @@
     flex: none;
     display: flex;
     align-items: center;
-    gap: calc(3.6 * var(--u));
+    gap: calc(3.1 * var(--u));
     height: calc(14.4 * var(--u));
-    padding: 0 calc(4.1 * var(--u)) 0 calc(4.4 * var(--u));
+    padding: 0 calc(4.1 * var(--u));
 }
 .dp-header a { color: #999; display: flex; }
-.dp-header a svg { width: calc(5.6 * var(--u)); height: calc(5.6 * var(--u)); }
-.dp-title { font-size: calc(4.4 * var(--u)); font-weight: 700; line-height: 1.2; }
+.dp-header a svg { width: calc(6.15 * var(--u)); height: calc(6.15 * var(--u)); }
+.dp-title { position: relative; top: calc(-0.25 * var(--u)); font-size: calc(4.4 * var(--u)); font-weight: 700; line-height: 1.2; }
 .dp-subtitle { font-size: calc(3.1 * var(--u)); line-height: 1.3; color: #999; }
 .dp-status { margin-left: auto; font-size: calc(3.3 * var(--u)); font-weight: 700; letter-spacing: 0.02em; color: #ccc; }
 .dp-status--live { color: #4ade80; }
@@ -66,14 +66,14 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: calc(2 * var(--u)) calc(4.1 * var(--u)) calc(3.2 * var(--u)) calc(4.2 * var(--u));
+    padding: calc(1.6 * var(--u)) calc(4.1 * var(--u)) calc(3.2 * var(--u)) calc(4.2 * var(--u));
     min-width: 0;
 }
 .dp-rival-name { font-size: calc(9.8 * var(--u)); line-height: 1.25; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dp-rival-foot { display: flex; justify-content: space-between; align-items: flex-end; font-weight: 700; }
 .dp-rival-pos { font-size: calc(15 * var(--u)); }
-.dp-gap { font-size: calc(7.4 * var(--u)); line-height: 0.95; text-align: right; padding-bottom: calc(0.6 * var(--u)); }
-.dp-gap small { display: block; font-size: calc(5.1 * var(--u)); line-height: 1.1; font-weight: 400; }
+.dp-gap { font-size: calc(7.65 * var(--u)); line-height: 0.95; text-align: right; }
+.dp-gap small { display: block; margin-bottom: calc(0.45 * var(--u)); font-size: calc(5.1 * var(--u)); line-height: 1.3; font-weight: 400; opacity: 0.85; }
 
 .dp-me {
     flex: 114 1 0;
@@ -85,8 +85,8 @@
 }
 .dp-me-name {
     grid-column: 1 / -1;
-    padding: 0 calc(4.6 * var(--u));
-    font-size: calc(13.8 * var(--u));
+    padding: 0 calc(4.2 * var(--u));
+    font-size: calc(13.65 * var(--u));
     line-height: calc(18.3 * var(--u));
     font-weight: 700;
     white-space: nowrap;
@@ -102,33 +102,35 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    box-sizing: border-box;
     height: calc(50.8 * var(--u));
-    padding-top: calc(1.1 * var(--u));
+    padding-top: calc(0.77 * var(--u));
 }
-.dp-times span { font-size: calc(6.2 * var(--u)); line-height: calc(7.9 * var(--u)); opacity: 0.75; }
+.dp-times span { font-size: calc(6.15 * var(--u)); line-height: calc(8.2 * var(--u)); opacity: 0.75; }
+.dp-times span:first-child { position: relative; top: calc(-0.35 * var(--u)); }
+.dp-times strong + span { margin: calc(-0.6 * var(--u)) 0 calc(0.2 * var(--u)); }
 .dp-times strong {
     box-sizing: border-box;
     width: calc(43 * var(--u));
-    height: calc(15.9 * var(--u));
+    height: calc(16.1 * var(--u));
     border: calc(0.77 * var(--u)) solid var(--laps-bg);
     border-radius: calc(8 * var(--u));
-    font-size: calc(11 * var(--u));
-    line-height: calc(14 * var(--u));
+    font-size: calc(10.65 * var(--u));
+    line-height: calc(13.5 * var(--u));
     font-weight: 700;
     text-align: center;
 }
 /* The same colours as the race screen: a driver's best lap, and the race's fastest. */
 .dp-times strong.dp-best { background: #0f7a2c; border-color: #000; color: #fff; }
 .dp-times strong.dp-race-best { background: #6a1b9a; border-color: #000; color: #fff; }
-.dp-times strong + span { margin-top: calc(0.2 * var(--u)); }
 
 .dp-me-right { display: flex; flex-direction: column; align-items: center; min-height: 0; overflow: hidden; white-space: nowrap; }
-.dp-pos { margin-top: calc(6.1 * var(--u)); font-size: calc(33.5 * var(--u)); font-weight: 700; }
+.dp-pos { margin: calc(6.3 * var(--u)) 0 0 calc(2.5 * var(--u)); font-size: calc(33.5 * var(--u)); font-weight: 700; }
 /* The space between position and laps, where a penalty is shown. */
-.dp-me-gap { height: calc(7.6 * var(--u)); display: flex; align-items: center; }
+.dp-me-gap { flex: none; height: calc(6.9 * var(--u)); display: flex; align-items: center; }
 .dp-penalty { font-size: calc(4.6 * var(--u)); font-weight: 700; color: #9b0000; }
 .dp-me-label { font-size: calc(6.4 * var(--u)); line-height: calc(7.6 * var(--u)); opacity: 0.75; }
-.dp-count { margin-top: calc(-4.8 * var(--u)); font-size: calc(35.6 * var(--u)); font-weight: 700; }
+.dp-count { margin-top: calc(-4 * var(--u)); font-size: calc(35.6 * var(--u)); font-weight: 700; }
 
 .dp-nolane { --laps-bg: #444; background: #999; color: #000; }
 .dp-nolane .emphasized { background: #333; color: #fff; }
