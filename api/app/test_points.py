@@ -2,7 +2,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from points import calculate_race_points, session_points_rows
+from points import add_average_ranking, calculate_race_points, session_points_rows
 
 F1 = json.dumps([25, 18, 15, 12, 10, 8, 6, 4, 2, 1])
 CLUB = json.dumps([10, 8, 6, 5, 4, 3])
@@ -95,3 +95,30 @@ class TestSessionPointsRows:
         by_id = {r['driver_id']: r for r in rows}
         assert by_id[1]['total_points'] == 18 and by_id[2]['total_points'] == 18
         assert by_id[3]['total_points'] == 6 and by_id[3]['races_entered'] == 1
+
+
+class TestAverageRanking:
+    def rows(self, **drivers):
+        """name -> (total points, races raced)"""
+        rows = [{"driver_name": n, "total_points": p, "races_entered": r}
+                for n, (p, r) in drivers.items()]
+        add_average_ranking(rows)
+        return {row["driver_name"]: row for row in rows}
+
+    def places(self, rows):
+        return {n: (r["avg_position"], r["avg_position_tied"]) for n, r in rows.items()}
+
+    def test_average_beats_total(self):
+        rows = self.rows(Olivia=(28, 3), Dave=(20, 3), Greg=(20, 3), Bob=(24, 4))
+        assert self.places(rows) == {"Olivia": (1, False), "Dave": (2, True),
+                                     "Greg": (2, True), "Bob": (4, False)}
+        assert rows["Olivia"]["avg_points"] == 9.333
+
+    def test_equal_average_goes_to_whoever_raced_more(self):
+        rows = self.rows(Ann=(20, 3), Bob=(40, 6))
+        assert self.places(rows) == {"Bob": (1, False), "Ann": (2, False)}
+
+    def test_a_driver_yet_to_race_is_unranked(self):
+        rows = self.rows(Ann=(0, 1), Bob=(0, 0))
+        assert self.places(rows) == {"Ann": (1, False), "Bob": (None, False)}
+        assert rows["Bob"]["avg_points"] is None
