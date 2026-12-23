@@ -53,6 +53,8 @@ class DriverState:
     last_lap_timing: str = ''
     finished: bool = False
     lap_times: list = field(default_factory=list)  # all real lap times in order
+    # Lights-out to the crossing that ended each of those laps, for the gaps (#11).
+    lap_marks: list = field(default_factory=list)
     # Whether this driver has already been charged the yellow-flag lap penalty for the
     # CURRENT incident — reset by yellow(), so a driver can only be penalized once per
     # incident even if they keep crossing during the same Paused window.
@@ -474,6 +476,44 @@ class RaceManager:
             return 0.0
         return self.race_start.since_go(driver.last_crossing, self.anchors)[0]
 
+    def gap(self, driver: DriverState, other: DriverState, ahead: bool) -> Optional[dict]:
+        """The gap from `driver` to the car `ahead` of them (or behind), as it stood when
+        `driver` last completed a lap (#11): a driver's own page changes it only when they
+        cross the line. Only what had happened by then is used, so it needs no stored
+        snapshot and doesn't move when the other car crosses.
+
+        `laps` is how many whole laps apart they are, else `seconds` is the time between
+        the two cars completing the same lap: this driver's lap for the car ahead, and the
+        lap before for the car behind, which normally hasn't finished this one yet. None
+        when that can't be said, e.g. the other car has only just passed or been passed.
+        Laps are net of penalties. A recovered race has lost laps' times, so has no gaps."""
+        lap = driver.laps_completed
+        if self.recovered or not driver.lap_marks or lap < 1:
+            return None
+        now = driver.lap_marks[-1]
+        done = sum(1 for mark in other.lap_marks if mark <= now) - other.penalty_laps
+
+        def mark(d: DriverState, net_lap: int) -> Optional[float]:
+            index = net_lap + d.penalty_laps - 1
+            return d.lap_marks[index] if 0 <= index < len(d.lap_marks) else None
+
+        seconds, laps = None, 0
+        if ahead:
+            if done > lap:
+                laps = done - lap
+            elif done == lap and mark(other, lap) is not None:
+                seconds = now - mark(other, lap)
+        elif done < lap - 1:
+            laps = lap - 1 - done
+        elif done == lap - 1:
+            mine, theirs = mark(driver, lap - 1), mark(other, lap - 1)
+            if mine is not None and theirs is not None:
+                seconds = theirs - mine
+        if not laps and (seconds is None or seconds < 0):
+            return None
+        return {'driver_id': other.driver_id, 'laps': laps,
+                'seconds': None if laps else round(seconds, 3)}
+
     def _apply_yellow_lap_penalty(self, driver: DriverState, crossing: Crossing):
         """GPIO-only substitute deterrent: it can't cut power, so a yellow-flag crossing
         costs the driver laps instead — once per incident, however often they cross.
@@ -628,6 +668,7 @@ class RaceManager:
         driver.last_lap_timing = timing
         driver.last_crossing = crossing
         driver.lap_times.append(round(lap_time, 3))
+        driver.lap_marks.append(self.race_time(driver))
 
         if crossed_at is None:
             crossed_at = time.time()
@@ -739,6 +780,13 @@ class RaceManager:
                 ),
                 'penalty_notice': driver.penalty_notice,
             })
+
+        for index, entry in enumerate(driver_list):
+            driver = sorted_drivers[index]
+            entry['gap_ahead'] = (self.gap(driver, sorted_drivers[index - 1], ahead=True)
+                                  if index > 0 else None)
+            entry['gap_behind'] = (self.gap(driver, sorted_drivers[index + 1], ahead=False)
+                                   if index + 1 < len(sorted_drivers) else None)
 
         # Sort by lane — React indexes drivers by lane number
         driver_list.sort(key=lambda d: d['lane'])

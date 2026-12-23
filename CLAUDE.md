@@ -362,7 +362,9 @@ React subscribes to `race_state` via MQTT and renders it. It contains no race lo
 
 React publishes `race_control` directly to MQTT (not via API) for speed and so non-browser clients work the same way. **It no longer persists race state** — that is owned by lapdata server-side (see below), so the display is a pure viewer and persistence works with no browser open.
 
-Planned routes: `/` (leaderboard), `/tv` (full-screen display), `/driver/N` (per-driver view).
+**Driver page** (#11): `/m/<id>/driver/<driverId>`, linked from the driver's name on the session page: their card between the cars ahead and behind, from `race_state` (`DriverPage/driverView.js`). lapdata calculates each driver's `gap_ahead` / `gap_behind` (`{driver_id, seconds, laps}` or null, `RaceManager.gap()`) as it stood when that driver last completed a lap; the page only formats them.
+
+Planned routes: `/` (leaderboard), `/tv` (full-screen display).
 
 ### Current React State Architecture (transitional)
 

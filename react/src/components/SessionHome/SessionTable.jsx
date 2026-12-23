@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { posClass, fmtLap } from '../Results/resultsFormat.js';
 
 // Lane colour is how a driver finds their car. No lane number: drivers don't know it, and it
@@ -50,7 +51,7 @@ function RaceCell({ race, entry, fastestLap, next }) {
     );
 }
 
-export default function SessionTable({ rows, races, sessionType, live, currentRaceId, scrollRef }) {
+export default function SessionTable({ rows, races, sessionType, live, currentRaceId, scrollRef, base }) {
     const fastestLap = sessionType === 'FastestLap';
     const running = live.state !== null && live.state !== 'ArmedForStart';
     // No race is live: the current one is the next to run, unless it has already started and
@@ -85,7 +86,7 @@ export default function SessionTable({ rows, races, sessionType, live, currentRa
                         <tr key={d.driver_id}>
                             <td className="posn-cell">{d.position ?? '–'}</td>
                             <td className="driver-name-cell">
-                                {d.driver_name}
+                                <Link className="driver-link" to={`${base}/driver/${d.driver_id}`}>{d.driver_name}</Link>
                                 {/* Portrait only, where the Pts and Raced columns are hidden. */}
                                 {!fastestLap && <span className="driver-sub">{d.total ?? 0} pts · {d.raced} raced</span>}
                             </td>
