@@ -22,5 +22,10 @@
 
 .lapsremaining--finished { position: relative; }
 .lapsremaining--finished > :not(.flatflag) { visibility: hidden; }
-.flatflag { position: absolute; inset: 0; background: #000; }
-.flatflag svg { display: block; }
+.flatflag { position: absolute; inset: 0; }
+.flatflag svg { display: block; width: 100%; height: 100%; }
+.flatflag .flatflag-tall { display: none; }
+@media (orientation: portrait) {
+    .flatflag .flatflag-wide { display: none; }
+    .flatflag .flatflag-tall { display: block; }
+}
