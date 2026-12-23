@@ -427,7 +427,7 @@ def find_pending_race(dbsession):
 
 def load_race_queue(dbsession):
     """Read-only: the ordered list of upcoming (NotStarted) race setups for the active
-    session — the head is the next race, the tail is the lookahead the NextRace page
+    session — the head is the next race, the tail is the lookahead the session page
     previews. Empty when no session is in progress or the queue is exhausted."""
     try:
         active_session = get_active_session(dbsession)
@@ -722,7 +722,7 @@ def add_driver_to_pending_lineup(dbsession, pending_race, driver_id: int):
 
 
 def record_withdrawal(dbsession, race_id: int, driver_id: int):
-    """Record that the operator removed a driver from a race (the NextRace "×"). Idempotent."""
+    """Record that the operator removed a driver from a race (RaceControl's Sit out). Idempotent."""
     existing = dbsession.get(RaceWithdrawal, (race_id, driver_id))
     if not existing:
         dbsession.add(RaceWithdrawal(race_id=race_id, driver_id=driver_id))
@@ -751,7 +751,7 @@ def clear_session_withdrawals(dbsession, session_id: int, driver_id: int):
     """Drop every withdrawal a driver has accrued in a session — resets their skip tally.
 
     Used when the operator deliberately brings a driver back (reinstate, or re-adding them
-    in NextRace) so the "sat out too many races" prompt doesn't immediately fire again on
+    to the lineup) so the "sat out too many races" prompt doesn't immediately fire again on
     what is now an intentional return."""
     race_ids = [r.id for r in dbsession.exec(
         select(Race).where(Race.session_id == session_id)

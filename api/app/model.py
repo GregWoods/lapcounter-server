@@ -167,7 +167,7 @@ class DriverRace(SQLModel, table=True):
     race_time: Optional[Decimal] = Field(default=None)
 
 
-# Records an operator withdrawal of a driver from a race (the NextRace "×" button).
+# Records an operator withdrawal of a driver from a race (RaceControl's Sit out).
 # Written when a driver is removed from a race lineup; cleared if the same driver is
 # re-added to that race, and deleted with the race when a NotStarted queue is discarded.
 # A withdrawal attached to a *Finished* race counts as one "skip" for the driver in that

@@ -166,7 +166,7 @@ override is ever wanted, `session_drivers` already exists for exactly that shape
 ⚠️ A silent handicap that alters finishing order is worse than no handicap. Two
 consequences:
 
-- The leaderboard and NextRace should mark a capped driver. Wording should say what it is
+- The leaderboard and session page should mark a capped driver. Wording should say what it is
   (e.g. "75%"), not imply a disadvantage.
 - `driver_races` should record the cap in force for that race, so a result can be re-read
   after the meet. Cheap to add now, impossible to reconstruct later.

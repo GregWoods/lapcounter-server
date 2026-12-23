@@ -1,6 +1,6 @@
 import PageHeader from '../PageHeader/PageHeader';
 
-// Display-only currentrace header — shares PageHeader with /nextrace.
+// Display-only currentrace header.
 // Shows "Session N, Race M of Y" + status suffix ("- Results" / "- Get Ready!").
 // "of Y" appears only for sessions with a races_per_driver target (total known up front).
 function Header({ sessionNumber, raceNumber, sessionRacesTotal, racePhase }) {

@@ -9,7 +9,7 @@
 -- Finished races and NO queue, because the upcoming queue is a balanced schedule computed
 -- in Python (build_session_schedule: fewest-raced drivers first, lanes spread evenly) and
 -- cannot be written as fixed INSERTs. Until it is generated, /races/pending/ returns 404
--- and /nextrace has nothing to show. RaceControl's regenerate prompt does the same thing.
+-- and RaceControl has no next race to offer. RaceControl's regenerate prompt does the same thing.
 
 -- 1. Wipe all race data in dependency order
 DELETE FROM driver_laps;

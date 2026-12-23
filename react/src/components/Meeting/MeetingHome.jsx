@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useRouteLoaderData } from 'react-router-dom';
-import { UserPlus, Flag, ListOrdered, Trophy, CalendarDays, Users, ArrowLeft, LogOut, KeyRound, QrCode, TableProperties } from 'lucide-react';
+import { UserPlus, Flag, Trophy, CalendarDays, Users, ArrowLeft, LogOut, KeyRound, QrCode, TableProperties } from 'lucide-react';
 import ChequeredFlagIcon from '../ChequeredFlagIcon';
 import PinPrompt from '../PinPrompt/PinPrompt.jsx';
 import { useAdminAuth } from '../../contexts/adminAuth';
@@ -41,7 +41,6 @@ export default function MeetingHome() {
                 <Link to={`${base}/register`} className="home-button"><UserPlus /><span>Driver Registration</span></Link>
                 <Link to={`${base}/currentrace`} className="home-button"><Flag /><span>Current Race</span></Link>
                 <Link to={`${base}/s`} className="home-button"><TableProperties /><span>Current Session</span></Link>
-                <Link to={`${base}/nextrace`} className="home-button"><ListOrdered /><span>Next Race</span></Link>
                 <Link to={`${base}/results`} className="home-button"><Trophy /><span>Results</span></Link>
                 {isAdmin && <>
                     <Link to={`${base}/welcome`} className="home-button"><QrCode /><span>Welcome Page</span></Link>

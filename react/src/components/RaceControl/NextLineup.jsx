@@ -5,7 +5,7 @@ import { carImageUrl, onCarImgError } from '../CarPicker/carImages.js';
 import '../LapCounter/DriverColors.css';  // .driverN: the same lane colours as the race screens
 
 
-// The next race's lineup, edited here and nowhere else (#143; NextRace is display-only).
+// The next race's lineup, edited here and nowhere else (#143).
 // Shown between races, so the operator sees who is up next as soon as a race ends:
 //   lane switch - off sends that lane's driver back to the top of the queue; on brings the
 //                 queue's next driver in. "The queue" is the balancer's order.

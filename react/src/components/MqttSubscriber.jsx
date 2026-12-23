@@ -12,7 +12,7 @@ const MqttSubscriber = ({ mqttHost, onRaceStateMessage, onRaceControlMessage, on
         if (clientRef) clientRef.current = newClient;
         setClient(newClient);
 
-        // Every page (LapCounter, RaceControl, NextRace, Results, Admin) mounts its own
+        // Every page (LapCounter, RaceControl, SessionHome, Results, Admin) mounts its own
         // MqttSubscriber. Without this, navigating away leaves this WebSocket connection
         // and its listeners running forever in the background — each still-open client
         // keeps receiving every race_state/lap message, so an operator's normal page

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { API_URL } from '../../endpoints.js';
 import { carImageUrl, onCarImgError } from './carImages.js';
 import './CarPicker.css';
@@ -9,15 +9,14 @@ import './CarPicker.css';
 const LIGHT_LANE_COLORS = new Set(['yellow', 'orange', 'white']);
 
 
-// Full-screen picker for the car on one lane: RaceControl's lineup and
-// NextRace's car thumbnails. Either way the car goes on the lane for the rest of the
-// session (#111). Sized in em from its own clamp(), not the TV page's rem, so it works on a
-// phone. `onBack` is optional: NextRace opens straight onto this step.
+// Full-screen picker for the car on one lane, used by RaceControl's lineup. The car goes
+// on the lane for the rest of the session (#111). Sized in em from its own clamp(), not the TV page's rem, so it works on a
+// phone.
 //
 // A car already on another lane this session wears that lane's colour. It can still be
 // picked, since one car briefly on two lanes is how a swap between lanes goes, but no real
 // car can race on two IDs, so it shouldn't happen by accident.
-export default function CarPicker({ lane, laneColor, currentCarId, onPick, onBack, onClose }) {
+export default function CarPicker({ lane, laneColor, currentCarId, onPick, onClose }) {
     const [cars, setCars] = useState([]);
     const [loaded, setLoaded] = useState(false);
     const [otherLanes, setOtherLanes] = useState([]);
@@ -57,9 +56,8 @@ export default function CarPicker({ lane, laneColor, currentCarId, onPick, onBac
     return (
         <div className="carpicker">
             <header className="carpicker-header">
-                {onBack ? (
-                    <button className="carpicker-icon" onClick={onBack} aria-label="Back"><ArrowLeft /></button>
-                ) : <span className="carpicker-icon-spacer" />}
+                {/* Balances the close button, keeping the title centred. */}
+                <span className="carpicker-icon-spacer" />
                 <h2>
                     <span
                         className={`carpicker-lane${LIGHT_LANE_COLORS.has(laneColor) ? ' carpicker--light' : ''}`}

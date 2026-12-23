@@ -67,7 +67,7 @@ A separate small service, **dbwriter**, subscribes to `driver_lap` directly and 
 
 The web frontend. In development it's served by Vite's dev server with hot reloading — port 5173 inside the container, mapped to `:8088` on the host; in production it's a static build served by nginx.
 
-It's a pure display and control layer: it subscribes to `race_state` over an MQTT WebSocket bridge and renders it directly, and publishes `race_control` commands for the operator's actions (start/pause/end a race, etc.) — it holds no race logic of its own. Routes include the leaderboard (`/currentrace`), the operator's race control panel (`/racecontrol`), lineup management (`/nextrace`), and meeting/session administration (`/meetings`).
+It's a pure display and control layer: it subscribes to `race_state` over an MQTT WebSocket bridge and renders it directly, and publishes `race_control` commands for the operator's actions (start/pause/end a race, etc.) — it holds no race logic of its own. Routes include the leaderboard (`/currentrace`), the operator's race control panel (`/racecontrol`), the session standings (`/m/<id>/s`), and meeting/session administration (`/meetings`).
 
 
 # Why this Project?

@@ -663,7 +663,7 @@ def handle_race_control(data: dict, arrival: float):
         _cancel_yellow_timers()
         _cancel_end_timer()
 
-        # Re-read rather than trust the cache: NextRace edits the queued lineup through
+        # Re-read rather than trust the cache: RaceControl edits the queued lineup through
         # the API after it was staged (add a driver, toggle a lane), and a cached lineup
         # would silently leave those drivers' laps uncounted. The race is still
         # NotStarted, so the queue head is this race. The cache is only the fallback
@@ -736,8 +736,7 @@ def handle_race_control(data: dict, arrival: float):
     elif command == 'prepare':
         # "Next Race" on the race-control page. Read the head of the session's race
         # queue (already pre-populated — no generation here), load it into the race
-        # manager, and publish a NotStarted race_state so every display (currentrace,
-        # nextrace) stages the new lineup — the same shape lapdata broadcasts at
+        # manager, and publish a NotStarted race_state so every display stages the new lineup — the same shape lapdata broadcasts at
         # startup, so this is not a new state.
         race_id = data.get('race_id')
         # Never over a race that is still under way: the queue head is the *next* race, and
@@ -772,7 +771,7 @@ def handle_race_control(data: dict, arrival: float):
         publish_race_state()
 
     elif command == 'reload_lineup':
-        # The queue changed through the API: NextRace edited the lineup (added/removed a
+        # The queue changed through the API: RaceControl edited the lineup (added/removed a
         # driver, toggled a lane, swapped a car), or a session was ended, which deletes
         # its queue. Re-stage it so race_state — and every display built from it —
         # matches. Only while the staged race hasn't started: once it is armed the lineup
