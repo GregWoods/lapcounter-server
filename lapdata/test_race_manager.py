@@ -1186,81 +1186,107 @@ def test_recovered_race_serialises():
     assert [d['laps_completed'] for d in state['drivers']] == [2, 1, 0]
 
 
-# --- Gaps to the cars ahead and behind (#11) ---
+# --- A driver's standing and gaps, as of their own last lap (#11) ---
 
-def gaps(race, lane):
-    entry = next(d for d in race.to_dict()['drivers'] if d['lane'] == lane)
-    return entry['gap_ahead'], entry['gap_behind']
+def standing(race, lane):
+    return next(d for d in race.to_dict()['drivers'] if d['lane'] == lane)['standing']
+
+
+def near(driver_id, seconds=None, laps=0):
+    return {'driver_id': driver_id, 'laps': laps, 'seconds': seconds}
 
 
 def gap_race(**kwargs):
     return new_race(target_laps=20, count_first_crossing=True, n_drivers=2, **kwargs)
 
 
+def cross(race, *crossings):
+    for lane, seconds in crossings:
+        race.on_lap(lane, at(seconds))
+
+
 def test_gap_ahead_is_between_the_two_cars_completing_the_same_lap():
     race = gap_race()
-    race.on_lap(1, at(5.0))
-    race.on_lap(2, at(6.2))
+    cross(race, (1, 5.0), (2, 6.2))
 
-    assert gaps(race, 2) == ({'driver_id': 1, 'laps': 0, 'seconds': 1.2}, None)
+    assert standing(race, 2) == {'position': 2, 'ahead': near(1, 1.2), 'behind': None}
 
 
-def test_gaps_only_change_when_you_cross_the_line():
+def test_a_standing_only_changes_when_you_cross_the_line():
     race = gap_race()
-    race.on_lap(1, at(5.0))
-    race.on_lap(2, at(6.2))
-    race.on_lap(1, at(10.0))   # the leader is momentarily a lap count up
+    cross(race, (1, 5.0), (2, 6.2))
+    before = standing(race, 2)
+    cross(race, (1, 10.0))   # the leader is momentarily a lap count up
 
-    assert gaps(race, 2)[0] == {'driver_id': 1, 'laps': 0, 'seconds': 1.2}
+    assert standing(race, 2) == before
 
 
-def test_gap_behind_uses_the_last_lap_both_had_completed_when_you_crossed():
+def test_being_passed_shows_only_when_you_next_cross():
     race = gap_race()
-    race.on_lap(1, at(5.0))
-    race.on_lap(2, at(6.2))
-    race.on_lap(1, at(10.0))
-    assert gaps(race, 1)[1] == {'driver_id': 2, 'laps': 0, 'seconds': 1.2}
+    cross(race, (1, 5.0), (2, 5.5), (1, 10.0), (2, 10.5))
+    before = standing(race, 1)
+    cross(race, (2, 15.0))
+    assert standing(race, 1) == before
 
-    race.on_lap(2, at(13.0))   # the car behind crossing changes nothing for the leader
-    assert gaps(race, 1)[1] == {'driver_id': 2, 'laps': 0, 'seconds': 1.2}
+    cross(race, (1, 15.5))
+    assert standing(race, 1) == {'position': 2, 'ahead': near(2, 0.5), 'behind': None}
 
 
-def test_no_gap_behind_on_lap_one():
+def test_crossings_delivered_out_of_order_give_the_true_standing():
     race = gap_race()
-    race.on_lap(1, at(5.0))
-    race.on_lap(2, at(6.2))
+    cross(race, (1, 5.0), (2, 5.5), (1, 10.0), (2, 10.5))
+    cross(race, (2, 15.5), (1, 15.0))   # lane 1 crossed first, reported second
 
-    assert gaps(race, 1) == (None, None)
+    assert standing(race, 1) == {'position': 1, 'ahead': None, 'behind': near(2, 0.5)}
+
+
+def test_gap_behind_uses_the_last_lap_both_had_completed():
+    race = gap_race()
+    cross(race, (1, 5.0), (2, 6.2), (1, 10.0))
+
+    assert standing(race, 1)['behind'] == near(2, 1.2)
+
+
+def test_the_car_behind_is_named_without_a_gap_on_lap_one():
+    race = gap_race()
+    cross(race, (1, 5.0), (2, 6.2))
+
+    assert standing(race, 1) == {'position': 1, 'ahead': None, 'behind': near(2)}
 
 
 def test_a_lapped_car_is_a_lap_behind_for_both():
     race = gap_race()
-    race.on_lap(1, at(5.0))
-    race.on_lap(2, at(9.0))
-    race.on_lap(1, at(10.0))
-    race.on_lap(1, at(15.0))
-    race.on_lap(2, at(18.0))
+    cross(race, (1, 5.0), (2, 9.0), (1, 10.0), (1, 15.0), (2, 18.0))
+    assert standing(race, 2)['ahead'] == near(1, laps=1)
 
-    assert gaps(race, 2)[0] == {'driver_id': 1, 'laps': 1, 'seconds': None}
-    race.on_lap(1, at(20.0))
-    assert gaps(race, 1)[1] == {'driver_id': 2, 'laps': 1, 'seconds': None}
+    cross(race, (1, 20.0))
+    assert standing(race, 1)['behind'] == near(2, laps=1)
 
 
-def test_lap_penalties_count_in_the_gap():
+def test_a_rivals_penalty_does_not_change_your_standing_until_you_cross():
+    race = gap_race(yellow_lap_penalty_laps=1)
+    cross(race, (1, 5.0), (2, 6.0), (1, 10.0), (2, 11.2))
+    before = standing(race, 2)
+    race.pause(from_yellow_expiry=True)
+    cross(race, (1, 14.0))
+    assert race.drivers[1].penalty_laps == 1
+
+    assert standing(race, 2) == before
+
+
+def test_no_standing_after_a_recovery():
     race = gap_race()
-    race.on_lap(1, at(5.0))
-    race.on_lap(2, at(6.0))
-    race.on_lap(1, at(10.0))
-    race.on_lap(2, at(12.0))
-    race.drivers[2].penalty_laps = 1   # net laps 1, completed (net) at 12.0
-
-    assert gaps(race, 2)[0] == {'driver_id': 1, 'laps': 1, 'seconds': None}
-
-
-def test_no_gaps_after_a_recovery():
-    race = gap_race()
-    race.on_lap(1, at(5.0))
-    race.on_lap(2, at(6.0))
+    cross(race, (1, 5.0), (2, 6.0))
     race.recovered = True
 
-    assert gaps(race, 2) == (None, None)
+    assert standing(race, 2) is None
+
+
+def test_fastest_lap_gaps_are_between_neighbouring_best_laps():
+    race = new_race(count_first_crossing=True, n_drivers=3, session_type='FastestLap')
+    cross(race, (1, 5.0), (2, 5.4))
+
+    by_id = {d['driver_id']: d for d in race.to_dict()['session_drivers']}
+    assert by_id[1]['gap_behind'] == {'driver_id': 2, 'seconds': 0.4}
+    assert by_id[2]['gap_ahead'] == {'driver_id': 1, 'seconds': 0.4}
+    assert by_id[3]['gap_ahead'] is None and by_id[3]['gap_behind'] is None

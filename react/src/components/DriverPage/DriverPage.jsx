@@ -28,11 +28,14 @@ function CarImage({ picture }) {
     );
 }
 
+// A Fastest Lap driver who isn't in this race has no lane, so no lane colour.
+const laneClass = (lane) => (lane ? `driver${lane}` : 'dp-nolane');
+
 // The car ahead or behind. An empty one holds the space when there is nobody there.
 function Rival({ rival, empty }) {
     if (!rival) return <section className="dp-rival dp-rival--empty">{empty}</section>;
     return (
-        <section className={`dp-rival driver${rival.lane ?? 6}`}>
+        <section className={`dp-rival ${laneClass(rival.lane)}`}>
             <CarImage picture={rival.picture} />
             <div className="dp-rival-info emphasized">
                 <div className="dp-rival-name">{rival.name}</div>
@@ -59,9 +62,10 @@ export default function DriverPage() {
 
     // Only the header needs the API, so it is asked again just when the race changes.
     const raceId = raceState?.race_id ?? null;
+    const loadedRef = useRef(false);
     useEffect(() => {
         let stale = false;
-        (async () => {
+        const load = async () => {
             try {
                 const sessions = (await getJson(`/sessions?meeting_id=${meeting.id}`)).sort((a, b) => a.id - b.id);
                 const current = currentSession(sessions);
@@ -70,8 +74,11 @@ export default function DriverPage() {
                 const name = races.flatMap(r => r.drivers).find(d => d.driver_id === driverId)?.driver_name;
                 if (!stale) setSession({ number: sessions.indexOf(current) + 1, races, name });
             } catch { /* the header just shows less */ }
-        })();
-        return () => { stale = true; };
+        };
+        // Spread out after the first, so every phone doesn't ask the Pi at the same instant.
+        const timer = setTimeout(load, loadedRef.current ? Math.random() * 3000 : 0);
+        loadedRef.current = true;
+        return () => { stale = true; clearTimeout(timer); };
     }, [meeting.id, driverId, raceId]);
 
     // MqttSubscriber keeps the callbacks it first got, so this goes through a ref.
@@ -114,7 +121,7 @@ export default function DriverPage() {
             ) : (
                 <>
                     <Rival rival={view.ahead} empty={me.position ? 'Nobody ahead' : ''} />
-                    <section className={`dp-me driver${me.lane}`}>
+                    <section className={`dp-me ${laneClass(me.lane)}`}>
                         <div className="dp-me-name emphasized">{me.name}</div>
                         <div className="dp-me-left">
                             <CarImage picture={me.picture} />
@@ -124,7 +131,7 @@ export default function DriverPage() {
                             </div>
                         </div>
                         <div className="dp-me-right">
-                            <strong className="dp-pos">{me.position ? `P${me.position}` : '–'}</strong>
+                            <strong className="dp-pos">{me.position ? `P${me.position}` : me.noPosition}</strong>
                             {me.penalty && <span className="dp-penalty">{me.penalty}</span>}
                             <span>{me.countLabel}</span>
                             <strong className="dp-count">{me.count}</strong>

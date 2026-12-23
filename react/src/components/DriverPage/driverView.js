@@ -1,5 +1,5 @@
 // Picks one driver, and the two around them, out of race_state. Nothing here ranks or
-// times anything: positions and race gaps are lapdata's.
+// times anything: positions and gaps are lapdata's.
 
 const STATUS = {
     NotStarted: 'GET READY', ArmedForStart: 'GET READY', Running: 'LIVE', Yellow: 'YELLOW FLAG',
@@ -8,8 +8,8 @@ const STATUS = {
 
 // behind: the car is behind, so its gap reads "+".
 function raceGap(gap, behind) {
-    if (!gap) return { gap: '–' };
-    if (gap.laps) return { gap: `${gap.laps} lap${gap.laps === 1 ? '' : 's'}`, gapNote: behind ? 'behind' : 'ahead' };
+    if (gap?.laps) return { gap: `${gap.laps} lap${gap.laps === 1 ? '' : 's'}`, gapNote: behind ? 'behind' : 'ahead' };
+    if (gap?.seconds == null) return { gap: '–' };
     return { gap: `${behind ? '+' : '−'}${gap.seconds.toFixed(1)}s`, gapNote: 'same lap' };
 }
 
@@ -17,32 +17,40 @@ function raceView(raceState, driverId) {
     const drivers = raceState.drivers ?? [];
     const d = drivers.find(x => x.driver_id === driverId);
     if (!d) return null;
-    // A staged race has positions already, but they mean nothing before the start.
-    const started = !['NotStarted', 'ArmedForStart'].includes(raceState.state);
+    const finished = raceState.state === 'Finished';
+    // A car that hasn't crossed the line has a place in the list, but not in the race.
+    const position = (x) => (x.has_started ? x.position : null);
+    // While racing, everything comes from where you stood when you last crossed, so it
+    // only changes when you do. A finished race shows the result.
+    const standing = finished ? null : d.standing;
+    const mine = standing?.position ?? position(d);
 
-    const rival = (position, gap, behind) => {
-        const r = drivers.find(x => x.position === position);
+    const rival = (side, offset) => {
+        const snapshot = standing?.[side];
+        const r = standing
+            ? drivers.find(x => x.driver_id === snapshot?.driver_id)
+            : drivers.find(x => x.position === d.position + offset && x.has_started);
         if (!r) return null;
-        // A gap is from your last crossing. If the order has changed since, it may be
-        // about somebody else, so say nothing until you cross again.
-        const theirs = gap?.driver_id === r.driver_id ? gap : null;
+        const own = d.standing?.[side];
         return {
-            name: r.driver_name, lane: r.lane, picture: r.car_picture, position: r.position,
-            ...raceGap(theirs, behind),
+            name: r.driver_name, lane: r.lane, picture: r.car_picture,
+            position: standing ? mine + offset : r.position,
+            ...raceGap(own?.driver_id === r.driver_id ? own : null, side === 'behind'),
         };
     };
 
     return {
         me: {
             name: d.driver_name, lane: d.lane, picture: d.car_picture,
-            position: started ? d.position : null,
+            position: mine,
+            noPosition: finished ? 'DNS' : '–',
             lastLap: d.last_lap, bestLap: d.best_lap,
             countLabel: d.finished ? 'Laps done' : 'Laps left',
             count: d.finished ? d.laps_completed : d.laps_remaining,
             penalty: d.penalty_notice ? `Penalty −${d.penalty_notice.amount} lap${d.penalty_notice.amount === 1 ? '' : 's'}` : null,
         },
-        ahead: started ? rival(d.position - 1, d.gap_ahead, false) : null,
-        behind: started ? rival(d.position + 1, d.gap_behind, true) : null,
+        ahead: mine ? rival('ahead', -1) : null,
+        behind: mine ? rival('behind', 1) : null,
     };
 }
 
@@ -53,26 +61,26 @@ function fastestLapView(raceState, driverId) {
     const d = drivers.find(x => x.driver_id === driverId);
     if (!d) return null;
 
-    const rival = (position, behind) => {
-        const r = position == null ? null : drivers.find(x => x.position === position);
+    const rival = (gap, behind) => {
+        const r = gap && drivers.find(x => x.driver_id === gap.driver_id);
         if (!r) return null;
-        const seconds = Math.abs(r.session_fastest_lap - d.session_fastest_lap);
         return {
             name: r.driver_name, lane: r.lane, picture: r.car_picture, position: r.position,
-            gap: `${behind ? '+' : '−'}${seconds.toFixed(3)}s`, gapNote: 'best lap',
+            gap: `${behind ? '+' : '−'}${gap.seconds.toFixed(3)}s`, gapNote: 'best lap',
         };
     };
 
     return {
         me: {
-            name: d.driver_name, lane: d.lane ?? 6, picture: d.car_picture,
+            name: d.driver_name, lane: d.lane, picture: d.car_picture,
             position: d.position,
+            noPosition: '–',
             lastLap: d.current_race_laps?.[0], bestLap: d.session_fastest_lap,
             countLabel: 'Laps this race',
             count: d.in_current_race ? d.current_race_laps.length : '–',
         },
-        ahead: rival(d.position == null ? null : d.position - 1, false),
-        behind: rival(d.position == null ? null : d.position + 1, true),
+        ahead: rival(d.gap_ahead, false),
+        behind: rival(d.gap_behind, true),
     };
 }
 
