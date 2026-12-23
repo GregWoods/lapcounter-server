@@ -427,8 +427,8 @@ def find_pending_race(dbsession):
 
 def load_race_queue(dbsession):
     """Read-only: the ordered list of upcoming (NotStarted) race setups for the active
-    session — the head is the next race, the tail is the lookahead the session page
-    previews. Empty when no session is in progress or the queue is exhausted."""
+    session — the head is the next race, the tail is the lookahead.
+    Empty when no session is in progress or the queue is exhausted."""
     try:
         active_session = get_active_session(dbsession)
     except HTTPException:

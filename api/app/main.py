@@ -610,7 +610,8 @@ def get_pending_race(dbsession: SessionDep):
 @app.get("/races/queue/")
 def get_race_queue(dbsession: SessionDep):
     """Read-only: the ordered list of upcoming (NotStarted) races for the active
-    session. The head is the next race; the tail is the lookahead. Empty list when no session is in progress."""
+    session. The head is the next race; the tail is the lookahead.
+    Empty list when no session is in progress."""
     return load_race_queue(dbsession)
 
 
