@@ -53,6 +53,13 @@ class DriverState:
     last_lap_timing: str = ''
     finished: bool = False
     lap_times: list = field(default_factory=list)  # all real lap times in order
+    # Lights-out to the crossing that ended each of those laps, for the gaps (#11).
+    lap_marks: list = field(default_factory=list)
+    # Race time of the first crossing, whatever it was: when the car started (#11).
+    first_mark: Optional[float] = None
+    # (race time, laps) of each lap penalty, so a standing can count only those charged
+    # by then (#11).
+    penalty_marks: list = field(default_factory=list)
     # Whether this driver has already been charged the yellow-flag lap penalty for the
     # CURRENT incident — reset by yellow(), so a driver can only be penalized once per
     # incident even if they keep crossing during the same Paused window.
@@ -474,6 +481,71 @@ class RaceManager:
             return 0.0
         return self.race_start.since_go(driver.last_crossing, self.anchors)[0]
 
+    def _mark_start(self, driver: DriverState, crossing: Crossing):
+        if driver.first_mark is None and self.race_start is not None:
+            driver.first_mark = self.race_start.since_go(crossing, self.anchors)[0]
+
+    def standing(self, driver: DriverState) -> Optional[dict]:
+        """Where `driver` stood when they last completed a lap (#11): their position, and
+        the cars then directly ahead and behind with the gaps to them. A driver's own page
+        changes only when they cross the line, so only what had happened by then is used,
+        laps and penalties alike. Worked out afresh each time rather than stored, so a
+        rival's crossing that is delivered late still lands in its true place.
+
+        A gap's `laps` is how many whole laps apart the two were, else `seconds` is the
+        time between them completing the same lap: this driver's lap for the car ahead,
+        and the lap before for the car behind, which normally hadn't finished this one.
+        A car that hadn't crossed the line by then has no place in it, so is nobody's
+        neighbour.
+        Both are unset when that can't be said, e.g. just after passing. None before the
+        first lap, and for a recovered race, which has lost laps' times."""
+        if self.recovered or not driver.lap_marks:
+            return None
+        now = driver.lap_marks[-1]
+
+        def penalties(d: DriverState) -> int:
+            return sum(laps for at, laps in d.penalty_marks if at <= now)
+
+        def done(d: DriverState) -> int:
+            return sum(1 for mark in d.lap_marks if mark <= now) - penalties(d)
+
+        def mark(d: DriverState, net_lap: int) -> Optional[float]:
+            index = net_lap + penalties(d) - 1
+            return d.lap_marks[index] if 0 <= index < len(d.lap_marks) else None
+
+        def last_mark(d: DriverState) -> float:
+            return max((m for m in d.lap_marks if m <= now), default=d.first_mark)
+
+        started = [d for d in self.drivers.values()
+                   if d.first_mark is not None and d.first_mark <= now]
+        order = sorted(started, key=lambda d: (-done(d), last_mark(d), d.lane))
+        index = order.index(driver)
+        lap = done(driver)
+
+        def gap(other: DriverState, ahead: bool) -> dict:
+            theirs_done = done(other)
+            seconds, laps = None, 0
+            if ahead:
+                if theirs_done > lap:
+                    laps = theirs_done - lap
+                elif mark(other, lap) is not None:
+                    seconds = now - mark(other, lap)
+            elif theirs_done < lap - 1:
+                laps = lap - 1 - theirs_done
+            elif theirs_done == lap - 1:
+                mine, theirs = mark(driver, lap - 1), mark(other, lap - 1)
+                if mine is not None and theirs is not None:
+                    seconds = theirs - mine
+            if seconds is not None:
+                seconds = round(seconds, 3) if seconds >= 0 else None
+            return {'driver_id': other.driver_id, 'laps': laps, 'seconds': seconds}
+
+        return {
+            'position': index + 1,
+            'ahead': gap(order[index - 1], True) if index > 0 else None,
+            'behind': gap(order[index + 1], False) if index + 1 < len(order) else None,
+        }
+
     def _apply_yellow_lap_penalty(self, driver: DriverState, crossing: Crossing):
         """GPIO-only substitute deterrent: it can't cut power, so a yellow-flag crossing
         costs the driver laps instead — once per incident, however often they cross.
@@ -489,6 +561,9 @@ class RaceManager:
         driver.yellow_penalty_applied = True
         driver.penalty_laps += self.yellow_lap_penalty_laps
         driver.penalty_notice = {'type': 'lap', 'amount': self.yellow_lap_penalty_laps}
+        if self.race_start is not None:
+            driver.penalty_marks.append(
+                (self.race_start.since_go(crossing, self.anchors)[0], self.yellow_lap_penalty_laps))
         self._record_penalty(driver, 'lap', self.yellow_lap_penalty_laps,
                              'yellow_flag_grace_expired', crossing)
         logger.info(f"Lane {driver.lane} ({driver.driver_name}) crossed after the yellow-flag "
@@ -552,6 +627,7 @@ class RaceManager:
             # start-line crossing does — otherwise a car that has plainly started would
             # sort on a race time of 0.0 and could never be marked suspended.
             driver.crossings += 1
+            self._mark_start(driver, crossing)
             if driver.last_crossing is None:
                 driver.last_crossing = crossing
             self._apply_yellow_lap_penalty(driver, crossing)
@@ -565,6 +641,7 @@ class RaceManager:
             return None
 
         driver.crossings += 1
+        self._mark_start(driver, crossing)
 
         # Discard the first crossing when count_first_crossing is False.
         # This covers the case where the grid is just before the S/F line and the
@@ -628,6 +705,7 @@ class RaceManager:
         driver.last_lap_timing = timing
         driver.last_crossing = crossing
         driver.lap_times.append(round(lap_time, 3))
+        driver.lap_marks.append(self.race_time(driver))
 
         if crossed_at is None:
             crossed_at = time.time()
@@ -740,6 +818,9 @@ class RaceManager:
                 'penalty_notice': driver.penalty_notice,
             })
 
+        for entry, driver in zip(driver_list, sorted_drivers):
+            entry['standing'] = self.standing(driver)
+
         # Sort by lane — React indexes drivers by lane number
         driver_list.sort(key=lambda d: d['lane'])
 
@@ -818,6 +899,16 @@ class RaceManager:
         ))
         for position, d in enumerate(all_driver_data, start=1):
             d['position'] = position if d['session_fastest_lap'] is not None else None
+        # The neighbours in that ranking and the gaps between best laps, for a driver's
+        # own page (#11).
+        ranking = [d for d in all_driver_data if d['position'] is not None]
+        for d in all_driver_data:
+            d['gap_ahead'] = d['gap_behind'] = None
+        for faster, slower in zip(ranking, ranking[1:]):
+            seconds = round(slower['session_fastest_lap'] - faster['session_fastest_lap'], 3)
+            slower['gap_ahead'] = {'driver_id': faster['driver_id'], 'seconds': seconds}
+            faster['gap_behind'] = {'driver_id': slower['driver_id'], 'seconds': seconds}
+
         session_fastest_lap = (all_driver_data[0]['session_fastest_lap']
                                if all_driver_data else None)
 

@@ -1,5 +1,8 @@
 /* On top of Results.css: the columns Results doesn't have. */
 
+/* A driver's name opens their own page (#11). */
+.session-table .driver-link { color: inherit; text-decoration: underline; text-decoration-color: #555; text-underline-offset: 0.2em; }
+
 /* The race numbers stay put while a long list scrolls down under them. */
 .session-table thead th {
     position: sticky;

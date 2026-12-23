@@ -148,6 +148,7 @@ export default function SessionHome() {
                         sessionType={data.schedule.session_type}
                         live={live}
                         currentRaceId={currentRaceId}
+                        base={base}
                         scrollRef={scrollRef}
                     />
                 )} />
