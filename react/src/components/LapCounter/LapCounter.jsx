@@ -201,8 +201,6 @@ const LapCounter = () => {
         }
 
         const raceDrivers = raceState.drivers ?? [];
-        const p1Driver = raceDrivers.find(d => d.position === 1);
-        const p1LapsRemaining = p1Driver?.laps_remaining ?? 0;
 
         // Every card comes from lapdata's lineup, a staged one included, so a RaceControl
         // edit (lapdata re-stages on reload_lineup) shows up here with no refetch.
@@ -225,14 +223,11 @@ const LapCounter = () => {
                     fastestLap: rd.best_lap != null ? rd.best_lap.toFixed(3) : '',
                     isRaceFastestLap: rd.is_race_fastest_lap,
                     lapsRemaining: rd.laps_remaining,
-                    lapsCompleted: rd.laps_completed,
-                    totalRaceTime: rd.total_race_time > 0 ? rd.total_race_time.toFixed(3) : null,
                     position: rd.position,
                     finished: rd.finished,
                     suspended: rd.suspended,
                     hasStartedRacing: rd.has_started,
                     penaltyNotice: rd.penalty_notice,
-                    p1LapsRemaining,
                 };
             })
         );

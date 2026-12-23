@@ -19,3 +19,8 @@
     overflow: hidden;
     line-height: 1;
 }
+
+.lapsremaining--finished { position: relative; }
+.lapsremaining--finished > :not(.flatflag) { visibility: hidden; }
+.flatflag { position: absolute; inset: 0; background: #000; }
+.flatflag svg { display: block; }

@@ -69,13 +69,7 @@ const DriverCard = ({driver, underStartersOrders, previewDriverCards}) => {
                 )}
             </div>
 
-            <DriverCardPosition 
-                finished={driver.finished} 
-                lapsRemaining={driver.lapsRemaining}
-                p1LapsRemaining={driver.p1LapsRemaining}
-                lapsCompleted={driver.lapsCompleted}
-                position={driver.position} 
-                totalRaceTime={driver.totalRaceTime} />
+            <DriverCardPosition finished={driver.finished} lapsRemaining={driver.lapsRemaining} />
 
         </div>
     );
