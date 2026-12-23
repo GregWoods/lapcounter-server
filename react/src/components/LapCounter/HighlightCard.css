@@ -1,0 +1,130 @@
+/* Portrait only: LapCounter never highlights anyone in landscape. Sizes are in container
+   query units of the card (DriverCard.css makes each card a size container). */
+
+/* Everyone else is a short row, the highlighted card takes what they leave, and each card
+   is placed by its position: --after says it sits below the tall one. */
+#driverCardContainer.highlighting .drivercard {
+    --row: min(16.4vw, 8.5dvh);
+    --gap: 1.2vw;
+    --big: calc(100% - var(--count) * (var(--row) + var(--gap)) + var(--row));
+    height: var(--row);
+    transition: top 0.2s, height 0.2s;
+}
+#driverCardContainer.highlighting .drivercard.show {
+    top: calc((var(--order) - 1) * (var(--row) + var(--gap)) + var(--after) * (var(--big) - var(--row)));
+}
+#driverCardContainer.highlighting .drivercard.hl-big {
+    height: var(--big);
+    grid-template-columns: 40.5% minmax(0, 1fr) 29%;
+    grid-template-rows: min(20.5vw, 18cqh) minmax(0, 1fr);
+    grid-template-areas:
+        "name name name"
+        "left times count";
+    outline: 3px solid #fff;
+    outline-offset: -3px;
+}
+#driverCardContainer.highlighting .drivercard.hl-small {
+    grid-template-columns: 23% minmax(0, 1fr) 22%;
+    grid-template-rows: 100%;
+    grid-template-areas: "img name gap";
+}
+
+.hl-photo { min-height: 0; overflow: hidden; }
+.hl-photo img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 55%; }
+.hl-small > .hl-photo { grid-area: img; }
+
+.hl-rowname {
+    grid-area: name;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding-left: 3.6cqw;
+    font-family: 'Selawik-SemiBold';
+    font-size: min(8.2cqw, 56cqh);
+    line-height: 1.2;
+}
+.hl-rowname div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.hl-gap {
+    grid-area: gap;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--laps-bg);
+    color: white;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+/* Whole laps are loud, the seconds on the same lap deliberately quieter. */
+.hl-gap strong { font-size: min(9.2cqw, 56cqh); line-height: 1; }
+.hl-gap span { font-size: min(5.6cqw, 36cqh); line-height: 1; opacity: 0.85; }
+.hl-gap small { font-size: min(3.1cqw, 19cqh); line-height: 1.1; opacity: 0.9; }
+.hl-gap .flag { width: 62%; height: 70%; }
+
+.hl-name {
+    grid-area: name;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    white-space: nowrap;
+    font-family: 'Selawik-SemiBold';
+    font-size: min(15cqw, 13cqh);
+}
+
+.hl-left { grid-area: left; display: flex; flex-direction: column; min-height: 0; }
+.hl-left .hl-photo { flex: none; height: min(45cqw, 40cqh); }
+.hl-fastest {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    border-top: 3px solid var(--laps-bg);
+}
+.hl-fastest span { font-size: min(3.7cqw, 4cqh); }
+.hl-fastest strong { font-size: min(11.5cqw, 11cqh); line-height: 1.05; }
+
+.hl-times { grid-area: times; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.hl-times > span { flex: none; text-align: center; font-size: min(3.4cqw, 4cqh); line-height: 1.8; }
+/* As many times as fit: the oldest fall off the bottom. */
+/* A time that doesn't fit whole wraps into a second column, out of sight. */
+.hl-times ol { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow: hidden; display: flex; flex-flow: column wrap; }
+.hl-times li {
+    flex: none;
+    width: 100%;
+    text-align: center;
+    font-weight: 700;
+    font-size: min(6cqw, 6cqh);
+    line-height: 1.25;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.18);
+}
+.hl-times li:first-child { font-size: min(8.4cqw, 8.5cqh); }
+
+.hl-fastest strong, .hl-times li { color: #333; font-variant-numeric: tabular-nums; }
+.hl-fastest strong.hl-best, .hl-times li.hl-best { color: #006b00; }
+.hl-fastest strong.hl-race-best, .hl-times li.hl-race-best { color: #a000a8; }
+
+.hl-count {
+    grid-area: count;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--laps-bg);
+    color: white;
+}
+.hl-count span { font-size: min(5cqw, 5cqh); }
+.hl-count strong { font-size: min(21cqw, 20cqh); line-height: 1; font-variant-numeric: tabular-nums; }
+.hl-count .flag { width: 75%; }
+.hl-penalty {
+    background-color: rgb(236, 232, 0);
+    color: black;
+    border-radius: 0.3em;
+    padding: 0.3em;
+    margin: 0 4px 8px;
+    text-align: center;
+    font-size: min(4.4cqw, 4.4cqh);
+}

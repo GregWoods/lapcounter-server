@@ -86,7 +86,7 @@ export default function SessionTable({ rows, races, sessionType, live, currentRa
                         <tr key={d.driver_id}>
                             <td className="posn-cell">{d.position ?? '–'}</td>
                             <td className="driver-name-cell">
-                                <Link className="driver-link" to={`${base}/driver/${d.driver_id}`}>{d.driver_name}</Link>
+                                <Link className="driver-link" to={`${base}/currentrace?driver=${d.driver_id}`}>{d.driver_name}</Link>
                                 {/* Portrait only, where the Pts and Raced columns are hidden. */}
                                 {!fastestLap && <span className="driver-sub">{d.total ?? 0} pts · {d.raced} raced</span>}
                             </td>

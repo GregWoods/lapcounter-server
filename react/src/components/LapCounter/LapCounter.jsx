@@ -10,8 +10,9 @@ import ApiUnreachableModal from './ApiUnreachableModal.jsx';
 import YellowFlagRacePaused from './YellowFlagRacePaused.jsx';
 import useLapdataAlive from '../hooks/useLapdataAlive.js';
 import useLayer1Status from '../hooks/useLayer1Status.js';
+import useMediaQuery from '../hooks/useMediaQuery.js';
 import { useState, useRef, useEffect } from 'react';
-import { useLoaderData } from 'react-router-dom';
+import { useLoaderData, useSearchParams } from 'react-router-dom';
 import { defaultConfig, defaultRace, getInitialDrivers } from '../../defaultConfig.js';
 import { API_URL, MQTT_URL, CAR_MEDIA_URL } from '../../endpoints.js';
 
@@ -24,6 +25,19 @@ const LapCounter = () => {
     console.log('config', config);
 
     const [race, setRace] = useState(defaultRace);
+
+    // Portrait is a phone: tap your name to highlight yourself. Remembered on that phone by
+    // driver, not lane, so it holds for their next race. A name on the session page links
+    // here with ?driver=, which is taken once and dropped, so that tapping it off sticks.
+    const portrait = useMediaQuery('(orientation: portrait)');
+    const [highlightId, setHighlightId] = useLocalStorageState('highlightedDriverId', {defaultValue: null});
+    const [searchParams, setSearchParams] = useSearchParams();
+    const linkedDriver = Number(searchParams.get('driver'));
+    useEffect(() => {
+        if (!linkedDriver) return;
+        setHighlightId(linkedDriver);
+        setSearchParams({}, { replace: true });
+    }, [linkedDriver]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const lapsPerRace = race.RaceType?.details.laps ?? 0;
 
@@ -228,6 +242,9 @@ const LapCounter = () => {
                     suspended: rd.suspended,
                     hasStartedRacing: rd.has_started,
                     penaltyNotice: rd.penalty_notice,
+                    bestLap: rd.best_lap,
+                    lapTimes: rd.lap_times,
+                    gaps: rd.gaps,
                 };
             })
         );
@@ -264,10 +281,18 @@ const LapCounter = () => {
         : abandoned ? { heading: 'Race restart', message: 'This race has been stopped. Stop racing — it will be run again from the start.' }
         : null;
 
-    const shownDriverCount = race.underStartersOrders
-        ? 0
-        : drivers.filter(d => d?.hasStartedRacing || (previewDriverCards && d?.inLineup)).length;
-    const numberOfDriversRacingClassName = `numberOfDriversRacing${shownDriverCount || 6}`;
+    const shownDrivers = race.underStartersOrders
+        ? []
+        : drivers.filter(d => d?.hasStartedRacing || (previewDriverCards && d?.inLineup));
+    // Nobody, so the normal list, if the remembered driver isn't in this race.
+    const highlight = (portrait && shownDrivers.find(d => d.driverId === highlightId)) || null;
+    // A highlighted list fills the screen, so it isn't shifted to centre it.
+    const numberOfDriversRacingClassName = highlight
+        ? 'numberOfDriversRacing6 highlighting'
+        : `numberOfDriversRacing${shownDrivers.length || 6}`;
+    const toggleHighlight = portrait
+        ? (driverId) => setHighlightId(driverId === highlightId ? null : driverId)
+        : undefined;
     return (
         <div id="top">
 
@@ -306,13 +331,12 @@ const LapCounter = () => {
                     />
                 ) : (
                     <div id="driverCardOuter">
-                        <div id="driverCardContainer" className={numberOfDriversRacingClassName}>
-                            <DriverCard driver={drivers[0]} underStartersOrders={race.underStartersOrders} previewDriverCards={previewDriverCards} />
-                            <DriverCard driver={drivers[1]} underStartersOrders={race.underStartersOrders} previewDriverCards={previewDriverCards} />
-                            <DriverCard driver={drivers[2]} underStartersOrders={race.underStartersOrders} previewDriverCards={previewDriverCards} />
-                            <DriverCard driver={drivers[3]} underStartersOrders={race.underStartersOrders} previewDriverCards={previewDriverCards} />
-                            <DriverCard driver={drivers[4]} underStartersOrders={race.underStartersOrders} previewDriverCards={previewDriverCards} />
-                            <DriverCard driver={drivers[5]} underStartersOrders={race.underStartersOrders} previewDriverCards={previewDriverCards} />
+                        <div id="driverCardContainer" className={numberOfDriversRacingClassName}
+                            style={{ '--count': shownDrivers.length }}>
+                            {drivers.map((driver, lane) => (
+                                <DriverCard key={lane} driver={driver} underStartersOrders={race.underStartersOrders}
+                                    previewDriverCards={previewDriverCards} highlight={highlight} onTap={toggleHighlight} />
+                            ))}
                         </div>
                     </div>
                 )}

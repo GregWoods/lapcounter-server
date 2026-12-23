@@ -485,20 +485,22 @@ class RaceManager:
         if driver.first_mark is None and self.race_start is not None:
             driver.first_mark = self.race_start.since_go(crossing, self.anchors)[0]
 
-    def standing(self, driver: DriverState) -> Optional[dict]:
-        """Where `driver` stood when they last completed a lap (#11): their position, and
-        the cars then directly ahead and behind with the gaps to them. A driver's own page
-        changes only when they cross the line, so only what had happened by then is used,
-        laps and penalties alike. Worked out afresh each time rather than stored, so a
-        rival's crossing that is delivered late still lands in its true place.
+    def gaps(self, driver: DriverState) -> Optional[list]:
+        """The gap from `driver` to every other car, as things stood when `driver` last
+        completed a lap. The race screen on a phone shows them for the highlighted driver,
+        so they change only when that driver crosses the line (and so stay as they were
+        once they finish): only what had happened by then is used, laps and penalties
+        alike. Comparing live lap counts instead would show a car one second behind as a
+        lap down until it crossed too. Worked out afresh each time rather than stored, so
+        a rival's crossing that is delivered late still lands in its true place.
 
-        A gap's `laps` is how many whole laps apart the two were, else `seconds` is the
-        time between them completing the same lap: this driver's lap for the car ahead,
-        and the lap before for the car behind, which normally hadn't finished this one.
-        A car that hadn't crossed the line by then has no place in it, so is nobody's
-        neighbour.
-        Both are unset when that can't be said, e.g. just after passing. None before the
-        first lap, and for a recovered race, which has lost laps' times."""
+        Each gap is {driver_id, behind, laps, seconds}: `behind` says which side the other
+        car was. `laps` is how many whole laps apart the two were, else `seconds` is the
+        time between them completing the same lap: this driver's lap for a car ahead,
+        and the lap before for a car behind, which normally hadn't finished this one.
+        `seconds` is None when that can't be said, e.g. just after passing. A car that
+        hadn't crossed the line by then has no entry. None before the driver's first lap,
+        and for a recovered race, which has lost laps' times."""
         if self.recovered or not driver.lap_marks:
             return None
         now = driver.lap_marks[-1]
@@ -522,10 +524,10 @@ class RaceManager:
         index = order.index(driver)
         lap = done(driver)
 
-        def gap(other: DriverState, ahead: bool) -> dict:
+        def gap(other: DriverState, behind: bool) -> dict:
             theirs_done = done(other)
             seconds, laps = None, 0
-            if ahead:
+            if not behind:
                 if theirs_done > lap:
                     laps = theirs_done - lap
                 elif mark(other, lap) is not None:
@@ -538,13 +540,10 @@ class RaceManager:
                     seconds = theirs - mine
             if seconds is not None:
                 seconds = round(seconds, 3) if seconds >= 0 else None
-            return {'driver_id': other.driver_id, 'laps': laps, 'seconds': seconds}
+            return {'driver_id': other.driver_id, 'behind': behind, 'laps': laps,
+                    'seconds': seconds}
 
-        return {
-            'position': index + 1,
-            'ahead': gap(order[index - 1], True) if index > 0 else None,
-            'behind': gap(order[index + 1], False) if index + 1 < len(order) else None,
-        }
+        return [gap(other, i > index) for i, other in enumerate(order) if i != index]
 
     def _apply_yellow_lap_penalty(self, driver: DriverState, crossing: Crossing):
         """GPIO-only substitute deterrent: it can't cut power, so a yellow-flag crossing
@@ -805,6 +804,7 @@ class RaceManager:
                 'laps_completed': driver.laps_completed,
                 'laps_remaining': laps_remaining,
                 'last_lap': round(driver.last_lap_time, 3),
+                'lap_times': list(driver.lap_times),
                 'best_lap': round(driver.best_lap_time, 3) if driver.best_lap_time < 999 else None,
                 'total_race_time': round(rt, 3),
                 'position': position,
@@ -819,7 +819,7 @@ class RaceManager:
             })
 
         for entry, driver in zip(driver_list, sorted_drivers):
-            entry['standing'] = self.standing(driver)
+            entry['gaps'] = self.gaps(driver)
 
         # Sort by lane — React indexes drivers by lane number
         driver_list.sort(key=lambda d: d['lane'])
@@ -899,15 +899,6 @@ class RaceManager:
         ))
         for position, d in enumerate(all_driver_data, start=1):
             d['position'] = position if d['session_fastest_lap'] is not None else None
-        # The neighbours in that ranking and the gaps between best laps, for a driver's
-        # own page (#11).
-        ranking = [d for d in all_driver_data if d['position'] is not None]
-        for d in all_driver_data:
-            d['gap_ahead'] = d['gap_behind'] = None
-        for faster, slower in zip(ranking, ranking[1:]):
-            seconds = round(slower['session_fastest_lap'] - faster['session_fastest_lap'], 3)
-            slower['gap_ahead'] = {'driver_id': faster['driver_id'], 'seconds': seconds}
-            faster['gap_behind'] = {'driver_id': slower['driver_id'], 'seconds': seconds}
 
         session_fastest_lap = (all_driver_data[0]['session_fastest_lap']
                                if all_driver_data else None)
