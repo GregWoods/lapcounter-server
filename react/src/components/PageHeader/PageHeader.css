@@ -1,8 +1,5 @@
 /*
- * Shared page header — keeps /currentrace and /nextrace the same height.
- * Sized in vw (not rem) on purpose: the two pages set different html font-size
- * bases (currentrace 0.833vw, nextrace 1.666vw), so rem would render at different
- * sizes. vw is page-independent, so the header is identical on both.
+ * /currentrace header. Sized in vw to scale with the screen, whatever the html font-size.
  */
 .page-header {
     display: flex;

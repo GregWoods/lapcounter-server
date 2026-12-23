@@ -128,7 +128,6 @@ All models use SQLModel (SQLAlchemy + Pydantic). No SQLModel relationships are d
 - `GET /drivers/{id}` — single driver
 - `POST /drivers/` — create driver
 - `DELETE /drivers/{id}` — delete driver
-- `GET /drivers/nextrace/` — calculates lane assignments for the next race
 
 **Cars (#147, the Cars page):**
 - `GET /api/cars` — what car pickers offer: every car not retired, with its picture URL (the generic one if it has no photo)
@@ -193,7 +192,7 @@ python sampledata.py
 ```
 Requires env vars to be set (use `setenv.ps1` or run inside Docker container). The row data itself is **not** duplicated here — it executes `database/sampledata.sql` verbatim as one script (via a raw DBAPI/psycopg2 connection, since that file's FastestLap-session generator is a `DO $$ ... $$` PL/pgSQL block whose embedded semicolons rule out naive statement-splitting). That file also fixes up every table's id sequence itself, at the end. It finds the file beside the migrations folder (`migrations_folder()` in `migrate.py`), which works from a full repo checkout and inside the api container.
 
-It finishes with `add_race_queue()`, the one thing that can't be plain SQL: it generates session 2's upcoming races through the same `build_session_schedule()`/`save_session_schedule()` path as `POST /sessions/{id}/regenerate-races`. Without it a fresh database has an InProgress session with **no** queue, so `/races/pending/` 404s and NextRace looks like the session has ended. `database/sampledata.sql` cannot do this (the schedule is balanced in Python), so the plain `psql < database/sampledata.sql` path still needs the regenerate call.
+It finishes with `add_race_queue()`, the one thing that can't be plain SQL: it generates session 2's upcoming races through the same `build_session_schedule()`/`save_session_schedule()` path as `POST /sessions/{id}/regenerate-races`. Without it a fresh database has an InProgress session with **no** queue, so `/races/pending/` 404s and RaceControl has no next race to offer. `database/sampledata.sql` cannot do this (the schedule is balanced in Python), so the plain `psql < database/sampledata.sql` path still needs the regenerate call.
 
 Keeping the row data in one file (`database/sampledata.sql`) means this path and the plain `psql` path can't drift apart the way they once did — `sampledata.py` used to hand-duplicate a *different*, smaller set of sample data (9 placeholder-named drivers vs. the real 13 in `sampledata.sql`) that nobody had kept in sync.
 

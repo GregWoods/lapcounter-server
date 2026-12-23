@@ -1,6 +1,5 @@
 import { createBrowserRouter, redirect } from 'react-router-dom';
 import App from './App.jsx'
-import NextRace from './components/NextRace/NextRace.jsx'
 import Results from './components/Results/Results.jsx'
 import SessionHome from './components/SessionHome/SessionHome.jsx'
 import Register from './components/Register/Register.jsx'
@@ -20,7 +19,7 @@ import { API_URL } from './endpoints.js';
 
 // Loader for a legacy top-level path: forward to the same page under the active meeting,
 // or to the admin home when no meeting is active.
-function redirectToActive(path) {
+function redirectToActive(path, target = path) {
     return {
         path,
         loader: async ({ params }) => {
@@ -30,7 +29,7 @@ function redirectToActive(path) {
                 if (res.ok) meeting = await res.json();
             } catch { /* fall through to "/" */ }
             if (!meeting) return redirect("/meetings");
-            const rest = path.replace(":sessionId", params.sessionId ?? "");
+            const rest = target.replace(":sessionId", params.sessionId ?? "");
             return redirect(`/m/${meeting.public_id}/${rest}`);
         },
     };
@@ -117,31 +116,8 @@ const router = createBrowserRouter([
                 }
             },
         },
-        {
-            path: "nextrace",
-            element: <NextRace />,
-            loader: async () => {
-                try {
-                    const res = await fetch(`${API_URL}/races/pending/`);
-                    if (!res.ok) {
-                        const body = await res.json().catch(() => ({}));
-                        // A 404 means "no race queued", which is NOT the same as "session over":
-                        // a running session whose queue was never generated (sample data) or was
-                        // emptied looks identical here. regen-status is what tells them apart.
-                        const regen = await fetch(`${API_URL}/sessions/active/regen-status`)
-                            .then(r => r.ok ? r.json() : null)
-                            .catch(() => null);
-                        return {
-                            error: body.detail || 'No pending race available',
-                            activeSessionId: regen?.session_id ?? null,
-                        };
-                    }
-                    return res.json();
-                } catch {
-                    return { error: 'Could not reach the server' };
-                }
-            },
-        },
+            // The retired NextRace page (#161): old links and bookmarks get the session page.
+            { path: "nextrace", loader: ({ params }) => redirect(`/m/${params.publicId}/s`) },
         {
             path: "results",
             element: <Results />,
@@ -176,7 +152,8 @@ const router = createBrowserRouter([
     },
     // The old top-level guest URLs (bookmarks, TV browsers) go to the active meeting's page.
     redirectToActive("currentrace"),
-    redirectToActive("nextrace"),
+    redirectToActive("nextrace", "s"),
+    redirectToActive("s"),
     redirectToActive("results"),
     redirectToActive("results/:sessionId"),
     redirectToActive("register"),

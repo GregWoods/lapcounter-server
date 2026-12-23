@@ -3,8 +3,7 @@ import { Link } from 'react-router-dom';
 import { House } from 'lucide-react';
 import { useGuestBase } from '../utils/meetingPaths';
 
-// Shared compact page header: home icon + title. Used by /currentrace and
-// /nextrace so they share the same height and layout.
+// Compact page header: home icon + title, for /currentrace.
 function PageHeader({ title }) {
     const base = useGuestBase();
     return (

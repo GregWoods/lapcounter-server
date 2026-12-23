@@ -123,7 +123,7 @@ def car_picture_url(request: Request, picture: Optional[str]) -> str:
 
 @app.get("/api/cars")
 def get_cars(dbsession: SessionDep, request: Request):
-    """The cars a picker offers (RaceControl's lineup, NextRace): every car not retired,
+    """The cars a picker offers (RaceControl's lineup): every car not retired,
     photo or not. Cars without a photo used to be left out, so a car added without one
     could never be put on a lane."""
     cars = dbsession.exec(select(Car).where(Car.retired == False).order_by(Car.name)).all()  # noqa: E712
@@ -610,8 +610,8 @@ def get_pending_race(dbsession: SessionDep):
 @app.get("/races/queue/")
 def get_race_queue(dbsession: SessionDep):
     """Read-only: the ordered list of upcoming (NotStarted) races for the active
-    session. The head is the next race; the tail is the lookahead the NextRace page
-    previews. Empty list when no session is in progress."""
+    session. The head is the next race; the tail is the lookahead.
+    Empty list when no session is in progress."""
     return load_race_queue(dbsession)
 
 
@@ -804,15 +804,6 @@ def finish_race(race_id: int, dbsession: SessionDep):
     if not race_lifecycle.finish_race(dbsession, race_id):
         raise HTTPException(status_code=404, detail="Race not found")
     return {"ok": True}
-
-
-@app.get("/drivers/nextrace/")
-def get_drivers_for_next_race(dbsession: SessionDep):
-    active_session = get_active_session(dbsession)
-    lanes = get_lanes(dbsession)
-    drivers = get_drivers_for_next_race_sql(dbsession, race_session_id=active_session.id)
-    return assign_drivers_to_lanes(drivers, lanes)
-
 
 
 @app.post("/drivers/")

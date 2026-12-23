@@ -204,7 +204,7 @@ const LapCounter = () => {
         const p1Driver = raceDrivers.find(d => d.position === 1);
         const p1LapsRemaining = p1Driver?.laps_remaining ?? 0;
 
-        // Every card comes from lapdata's lineup, a staged one included, so a NextRace
+        // Every card comes from lapdata's lineup, a staged one included, so a RaceControl
         // edit (lapdata re-stages on reload_lineup) shows up here with no refetch.
         setDrivers(currentDrivers =>
             currentDrivers.map(driver => {

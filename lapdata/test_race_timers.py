@@ -562,7 +562,7 @@ def test_prepare_stages_the_next_race_once_the_race_has_ended(lapdata, monkeypat
     assert lapdata.race.state == 'NotStarted'
 
 
-# --- Lineup edited in NextRace after the race was staged ---
+# --- Lineup edited in RaceControl after the race was staged ---
 
 EDITED = {**PENDING, 'lane_assignments': PENDING['lane_assignments'] + [
     {'id': 2, 'driver_name': 'Driver2', 'lane_number': 5},
@@ -649,7 +649,7 @@ def test_a_finished_race_stays_on_screen_when_the_queue_empties(lapdata, monkeyp
 
 
 def test_reload_lineup_never_touches_a_running_race(lapdata, monkeypatch):
-    """Mid-race the queue head is the next race; NextRace edits to it must not
+    """Mid-race the queue head is the next race; RaceControl edits to it must not
     replace the race being run."""
     monkeypatch.setattr(tsl, 'fetch_pending_race', lambda: {**EDITED, 'race_id': 2})
     control('reload_lineup')
