@@ -5,7 +5,6 @@ import { Link, useParams, useRouteLoaderData } from 'react-router-dom';
 import { House } from 'lucide-react';
 import MqttSubscriber from '../MqttSubscriber.jsx';
 import SplitColumns from '../Results/SplitColumns.jsx';
-import ViewToggle from '../Results/ViewToggle.jsx';
 import useLapdataAlive from '../hooks/useLapdataAlive.js';
 import { API_URL, MQTT_URL } from '../../endpoints.js';
 import { SESSION_TYPE_LABELS } from '../Results/resultsFormat.js';
@@ -17,6 +16,7 @@ import './SessionHome.css';
 
 // The API stores a result from the same race_state this page reacts to, so give it a moment.
 const REFETCH_DELAY_MS = 1500;
+const REFETCH_SPREAD_MS = 2000;
 const POLL_MS = 30000;   // catches anything no message announced
 
 const getJson = (path) => fetch(`${API_URL}${path}`).then(r => {
@@ -31,9 +31,11 @@ export default function SessionHome() {
     const [data, setData] = useState(null);      // { session, sessions, schedule, results }
     const [message, setMessage] = useState('');  // why there is no data
     const [raceState, setRaceState] = useState(null);
-    const [wideView, setWideView] = useState(false);
     const [alive, noteRaceState] = useLapdataAlive();
     const latestLoad = useRef(0);
+    // A finished session asked for by number can't change, so it isn't polled.
+    const settledRef = useRef(false);
+    settledRef.current = Boolean(sessionId) && data?.session.state === 'Finished';
 
     const load = useCallback(async () => {
         const thisLoad = ++latestLoad.current;
@@ -63,7 +65,8 @@ export default function SessionHome() {
     const timerRef = useRef(null);
     const reloadSoon = useCallback(() => {
         clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(load, REFETCH_DELAY_MS);
+        // Spread out, so every phone at a meeting doesn't ask the Pi at the same instant.
+        timerRef.current = setTimeout(load, REFETCH_DELAY_MS + Math.random() * REFETCH_SPREAD_MS);
     }, [load]);
     // MqttSubscriber keeps the callbacks it first got, so they go through a ref.
     const reloadRef = useRef(reloadSoon);
@@ -73,8 +76,15 @@ export default function SessionHome() {
         setData(null);
         setMessage('');
         load();
-        const poll = setInterval(load, POLL_MS);
-        return () => { clearInterval(poll); clearTimeout(timerRef.current); };
+        // Not from a tab nobody is looking at: it catches up when it is shown again.
+        const poll = setInterval(() => { if (!document.hidden && !settledRef.current) load(); }, POLL_MS);
+        const onShown = () => { if (!document.hidden) load(); };
+        document.addEventListener('visibilitychange', onShown);
+        return () => {
+            clearInterval(poll);
+            clearTimeout(timerRef.current);
+            document.removeEventListener('visibilitychange', onShown);
+        };
     }, [load]);
 
     const lastKeyRef = useRef(null);
@@ -103,7 +113,7 @@ export default function SessionHome() {
             // One race back stays visible, for context.
             column.scrollLeft += hidden - header.offsetWidth;
         });
-    }, [currentRaceId, rows.length, wideView]);
+    }, [currentRaceId, rows.length]);
 
     const number = data ? data.sessions.findIndex(s => s.id === data.session.id) + 1 : null;
     const title = data
@@ -121,14 +131,14 @@ export default function SessionHome() {
             <div className="results-header">
                 <Link to={base} className="home-icon-link" title="Home"><House /></Link>
                 <h1>{title} — {meeting.name}</h1>
-                {rows.length > 0 && <ViewToggle wideView={wideView} onToggle={() => setWideView(v => !v)} />}
             </div>
             {!data ? (
                 <p className="no-results">{message || 'Loading…'}</p>
             ) : rows.length === 0 ? (
                 <p className="no-results">No races scheduled yet.</p>
             ) : (
-                <SplitColumns rows={rows} wideView={wideView} renderTable={(tableRows, scrollRef) => (
+                // Always one full-width table: split in two, neither half would show many races.
+                <SplitColumns rows={rows} wideView renderTable={(tableRows, scrollRef) => (
                     <SessionTable
                         rows={tableRows}
                         races={races}

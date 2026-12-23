@@ -4,13 +4,14 @@
 
 const UNDER_WAY = ['ArmedForStart', 'Running', 'Yellow', 'SafetyCar', 'Paused', 'Finished'];
 
+// A session that has just ended stays up, with its final standings, until the next is started.
 export const currentSession = (sessions) =>
     sessions.find(s => s.state === 'InProgress')
-    ?? sessions.find(s => s.state === 'NotStarted')
-    ?? sessions.at(-1);
+    ?? sessions.findLast(s => s.state === 'Finished')
+    ?? sessions[0];
 
-// One row per driver in any of the session's races: ranked ones first, in Results order,
-// then those with no result yet, by their first race and lane.
+// One row per driver in any of the session's races: ranked ones first (by points per race,
+// or lapdata's order for Fastest Lap), then those with no result yet, by first race and lane.
 export function buildRows(schedule, results) {
     const entries = new Map();   // driver_id -> { name, byRace }
     for (const race of schedule.races) {
@@ -21,10 +22,14 @@ export function buildRows(schedule, results) {
     }
     const fastestLap = schedule.session_type === 'FastestLap';
     const ranked = (results.drivers ?? []).filter(d => entries.has(d.driver_id));
-    const rows = ranked.map((d, i) => ({
+    // The API's place by average (#36 notes): null, so last, until the driver has raced.
+    if (!fastestLap) ranked.sort((a, b) => (a.avg_position ?? Infinity) - (b.avg_position ?? Infinity));
+    const rows = ranked.map(d => ({
         driver_id: d.driver_id,
         driver_name: d.driver_name,
-        position: fastestLap ? d.position : i + 1,
+        position: fastestLap || d.avg_position == null ? d.position
+            : `${d.avg_position}${d.avg_position_tied ? '=' : ''}`,
+        avg: d.avg_points,
         total: fastestLap ? d.total_lap_time : d.total_points,
         raced: d.races_entered,
         byRace: entries.get(d.driver_id).byRace,
@@ -40,7 +45,7 @@ export function buildRows(schedule, results) {
     return rows;
 }
 
-// The live race's numbers by driver_id. A race is live once lapdata has it under way and
+// The live race's lanes and positions by driver_id. A race is live once lapdata has it under way and
 // until the database has its result.
 export function liveEntries(races, raceState) {
     const none = { raceId: null, state: null, drivers: {} };
@@ -49,23 +54,21 @@ export function liveEntries(races, raceState) {
     if (!race || race.state === 'Finished') return none;
 
     const drivers = {};
+    let lap = null;   // "3/5": the lap the leader is on. Timed races have no lap count.
     if (raceState.session_type === 'FastestLap') {
         for (const d of raceState.session_drivers ?? []) {
             if (!d.in_current_race) continue;
-            const laps = d.current_race_laps ?? [];
-            drivers[d.driver_id] = {
-                lane: d.lane, position: d.race_position,
-                bestLap: laps.length ? Math.min(...laps) : null,
-            };
+            drivers[d.driver_id] = { lane: d.lane, position: d.race_position };
         }
     } else {
+        const completed = Math.max(0, ...(raceState.drivers ?? []).map(d => d.laps_completed));
+        if (raceState.target_laps) lap = `${Math.min(completed + 1, raceState.target_laps)}/${raceState.target_laps}`;
         for (const d of raceState.drivers ?? []) {
             drivers[d.driver_id] = {
                 lane: d.lane,
                 position: d.has_started ? d.position : null,
-                laps: Math.max(0, d.laps_completed),
             };
         }
     }
-    return { raceId: race.race_id, state: raceState.state, drivers };
+    return { raceId: race.race_id, state: raceState.state, drivers, lap };
 }

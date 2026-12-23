@@ -31,16 +31,8 @@
     white-space: nowrap;
 }
 
-/* Desktop hangs the home icon in the page margin left of the title; the phone's 16px
-   padding can't hold it and it was clipped. Put it back in the row on narrow screens,
-   and let the heading wrap so the icon plus title can't overflow the card. */
+/* Let the heading wrap on a phone, so the icon plus title can't overflow the card. */
 @media (max-width: 640px) {
-    .register-title-row .home-icon-link {
-        position: static;
-        transform: none;
-        margin-right: 12px;
-    }
-
     .register-heading {
         white-space: normal;
     }

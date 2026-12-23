@@ -1,48 +1,51 @@
 import { posClass, fmtLap } from '../Results/resultsFormat.js';
 
-// Lane colour is how a driver finds their car, so upcoming races show it. No lane number:
-// drivers don't know it, and it reads like the points in the finished races' cells.
-function LaneChip({ lane }) {
+// Lane colour is how a driver finds their car. No lane number: drivers don't know it, and it
+// reads like points. A finished race is a dark box of points with a lane-colour bar under it;
+// a race still to come is a lane-colour pill, a large solid one for the next or live race.
+function ResultBox({ lane, children }) {
     return (
-        <span className={`driver${lane} lane-chip-wrap`}>
-            <span className="emphasized lane-chip" />
+        <span className={`res-box lane-c${lane}`}>
+            <span className="res-num">{children}</span>
+            <span className="lane-bar" />
         </span>
     );
 }
 
-function LiveCell({ entry, running, fastestLap }) {
+function Pill({ lane, big, children }) {
+    return <span className={`lane-pill lane-c${lane}${big ? ' lane-pill--big' : ''}`}>{children}</span>;
+}
+
+// The next race's pill, filled in with the positions once it is live. Empty until a driver
+// has one: on the grid, and before their first crossing.
+function LiveCell({ entry, running }) {
     if (!entry) return <td className="position-cell session-live" />;
-    // On the grid there is nothing to report yet but which car is theirs.
-    if (!running) return <td className="position-cell session-live"><LaneChip lane={entry.lane} /></td>;
     return (
         <td className="position-cell session-live">
-            <LaneChip lane={entry.lane} />
-            <span className={`live-position ${posClass(entry.position)}`}>
-                {entry.position ? `P${entry.position}` : '–'}
-            </span>
-            <span className="live-detail">
-                {fastestLap ? fmtLap(entry.bestLap) : `${entry.laps} lap${entry.laps === 1 ? '' : 's'}`}
-            </span>
+            <Pill lane={entry.lane} big>{running && entry.position ? `P${entry.position}` : null}</Pill>
         </td>
     );
 }
 
-function RaceCell({ race, entry, fastestLap }) {
+function RaceCell({ race, entry, fastestLap, next }) {
     const fl = fastestLap ? ' fl-lap' : '';
-    if (!entry) return <td className={`position-cell${fl}`} />;
+    const nextClass = next ? ' session-next' : '';
+    if (!entry) return <td className={`position-cell${fl}${nextClass}`} />;
     if (race.state !== 'Finished') {
-        return <td className="position-cell session-upcoming"><LaneChip lane={entry.lane} /></td>;
+        return <td className={`position-cell${nextClass}`}><Pill lane={entry.lane} big={next} /></td>;
     }
     if (fastestLap) {
         return (
             <td className={`position-cell ${entry.position ? posClass(entry.position) : 'pos-other'}${fl}`}>
-                {fmtLap(entry.best_lap)}
+                <ResultBox lane={entry.lane}>{fmtLap(entry.best_lap)}</ResultBox>
             </td>
         );
     }
     return (
         <td className={`position-cell ${posClass(entry.position)}`}>
-            {entry.position != null ? entry.points : entry.dns ? 'DNS' : '–'}
+            <ResultBox lane={entry.lane}>
+                {entry.position != null ? entry.points : entry.dns ? 'DNS' : '–'}
+            </ResultBox>
         </td>
     );
 }
@@ -50,6 +53,8 @@ function RaceCell({ race, entry, fastestLap }) {
 export default function SessionTable({ rows, races, sessionType, live, currentRaceId, scrollRef }) {
     const fastestLap = sessionType === 'FastestLap';
     const running = live.state !== null && live.state !== 'ArmedForStart';
+    // No race is live: the current one is the next to run.
+    const nextRaceId = live.raceId == null ? currentRaceId : null;
     return (
         <div className="results-column" ref={scrollRef}>
             <table className={`results-table session-table ${fastestLap ? 'results-table--fastestlap' : 'results-table--points'}`}>
@@ -58,15 +63,17 @@ export default function SessionTable({ rows, races, sessionType, live, currentRa
                         <th className="posn-col">Pos</th>
                         <th className="driver-col">Driver</th>
                         <th className="total-col">{fastestLap ? 'Best Lap' : 'Pts'}</th>
+                        {!fastestLap && <th className="avg-col" title="Points per race: the standings order">Avg ▾</th>}
                         <th className="raced-col">Raced</th>
                         {races.map(r => (
                             <th
                                 key={r.race_id}
-                                className={`race-col${r.race_id === live.raceId ? ' session-live' : ''}${r.state !== 'Finished' ? ' session-upcoming' : ''}`}
+                                className={`race-col${r.race_id === live.raceId ? ' session-live' : ''}${r.state !== 'Finished' ? ' session-upcoming' : ''}${r.race_id === nextRaceId ? ' session-next' : ''}`}
                                 data-current-race={r.race_id === currentRaceId ? '' : undefined}
                             >
                                 R{r.race_number}
-                                {r.race_id === live.raceId && <span className="live-badge">{live.state === 'Paused' ? 'Paused' : 'Live'}</span>}
+                                {r.race_id === live.raceId && <span className="live-badge">{live.state === 'Paused' ? 'Paused' : live.lap ? `Lap ${live.lap}` : 'Live'}</span>}
+                                {r.race_id === nextRaceId && <span className="next-badge">NEXT</span>}
                             </th>
                         ))}
                     </tr>
@@ -79,10 +86,11 @@ export default function SessionTable({ rows, races, sessionType, live, currentRa
                             <td className={`total-cell${fastestLap ? ' fl-lap' : ''}`}>
                                 {fastestLap ? fmtLap(d.total) : d.total ?? '–'}
                             </td>
+                            {!fastestLap && <td className="avg-cell">{d.avg == null ? '–' : d.avg.toFixed(1)}</td>}
                             <td className="raced-cell">{d.raced}</td>
                             {races.map(r => r.race_id === live.raceId
-                                ? <LiveCell key={r.race_id} entry={live.drivers[d.driver_id]} running={running} fastestLap={fastestLap} />
-                                : <RaceCell key={r.race_id} race={r} entry={d.byRace[r.race_id]} fastestLap={fastestLap} />)}
+                                ? <LiveCell key={r.race_id} entry={live.drivers[d.driver_id]} running={running} />
+                                : <RaceCell key={r.race_id} race={r} entry={d.byRace[r.race_id]} fastestLap={fastestLap} next={r.race_id === nextRaceId} />)}
                         </tr>
                     ))}
                 </tbody>

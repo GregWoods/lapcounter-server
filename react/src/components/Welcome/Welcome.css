@@ -79,7 +79,7 @@
    this only overrides where it sits. The doubled selector outranks .home-icon-link so the
    result doesn't depend on which stylesheet happens to load last. */
 .home-icon-link.welcome-home {
-    right: auto;
+    position: absolute;
     top: 32px;
     left: 32px;
     transform: none;

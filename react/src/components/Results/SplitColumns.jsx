@@ -14,6 +14,12 @@ export default function SplitColumns({ rows, wideView, renderTable }) {
         const measure = () => {
             const col = colRef.current;
             if (!col || !rows.length) return;
+            // In portrait the columns are stacked and as tall as their rows, so there is
+            // nothing to overflow: splitting there resizes the box, which re-measures, forever.
+            if (window.matchMedia('(orientation: portrait)').matches) {
+                setSplitAt(rows.length);
+                return;
+            }
             const thead = col.querySelector('thead');
             const firstRow = col.querySelector('tbody tr');
             if (!thead || !firstRow) return;
@@ -68,7 +74,7 @@ export default function SplitColumns({ rows, wideView, renderTable }) {
                 const bodyRows = [...table.querySelectorAll('tbody tr')];
                 let offset = 0;
                 for (let i = 0; i < headers.length; i++) {
-                    if (getComputedStyle(headers[i]).position !== 'sticky') break;
+                    if (!headers[i].matches('.posn-col, .driver-col, .total-col, .avg-col, .raced-col')) break;
                     const left = `${offset}px`;
                     headers[i].style.left = left;
                     bodyRows.forEach(row => { if (row.children[i]) row.children[i].style.left = left; });

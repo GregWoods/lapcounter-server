@@ -2,7 +2,7 @@
     min-height: 100vh;
     background: #111;
     color: #fff;
-    padding: 4px 40px 20px 56px;
+    padding: 4px 12px 20px;
 }
 
 .results-header {
@@ -12,6 +12,8 @@
     margin-bottom: 16px;
     position: relative;
 }
+
+.results-header .home-icon-link { margin-right: 0; }
 
 .results-header h1 {
     font-size: 1.6rem;
@@ -80,7 +82,7 @@
 
     .results-columns--wide,
     .results-columns--single {
-        margin-right: -40px;
+        margin-right: -12px;
     }
 
     /* Everyone fits in the first column: don't leave half the width to an empty one */
