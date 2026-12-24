@@ -131,7 +131,7 @@
         grid-template-areas:
             "img name  laps"
             "img times laps";
-        transition: top 0.5s;
+        transition: top 0.5s, height 0.2s;
     }
 
     .drivercard[data-order="1"].show { left: 0; top: 0; }

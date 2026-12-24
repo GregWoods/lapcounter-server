@@ -2,7 +2,6 @@ import { createBrowserRouter, redirect } from 'react-router-dom';
 import App from './App.jsx'
 import Results from './components/Results/Results.jsx'
 import SessionHome from './components/SessionHome/SessionHome.jsx'
-import DriverPage from './components/DriverPage/DriverPage.jsx'
 import Register from './components/Register/Register.jsx'
 import Meetings from './components/Admin/Meetings.jsx'
 import Sessions from './components/Admin/Sessions.jsx'
@@ -87,7 +86,8 @@ const router = createBrowserRouter([
             { path: "welcome", element: <Welcome /> },
             // One component for both, so /s follows whichever session is current.
             { path: "s/:sessionId?", element: <SessionHome /> },
-            { path: "driver/:driverId", element: <DriverPage /> },
+            // The retired driver page: its bookmarks get the race screen, driver highlighted.
+            { path: "driver/:driverId", loader: ({ params }) => redirect(`/m/${params.publicId}/currentrace?driver=${params.driverId}`) },
             {
                 path: "sessions",
                 element: <RequireAdmin><Sessions /></RequireAdmin>,

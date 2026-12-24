@@ -21,11 +21,11 @@
 }
 
 .lapsremaining--finished { position: relative; }
-.lapsremaining--finished > :not(.flatflag) { visibility: hidden; }
-.flatflag { position: absolute; inset: 0; }
-.flatflag svg { display: block; width: 100%; height: 100%; }
-.flatflag .flatflag-tall { display: none; }
-@media (orientation: portrait) {
-    .flatflag .flatflag-wide { display: none; }
-    .flatflag .flatflag-tall { display: block; }
+.lapsremaining--finished > :not(.flag) { visibility: hidden; }
+.lapsremaining > .flag {
+    position: absolute;
+    top: 15%;
+    left: 15%;
+    width: 70%;
+    height: 70%;
 }

@@ -2,10 +2,13 @@ import DriverCardPosition from './DriverCardPosition';
 import './DriverCard.css';
 import './DriverColors.css';
 import DriverCardTime from './DriverCardTime';
+import { HighlightedDriver, OtherDriver } from './HighlightCard.jsx';
 import { CAR_MEDIA_URL } from '../../endpoints.js';
 
 
-const DriverCard = ({driver, underStartersOrders, previewDriverCards}) => {
+// `onTap` (portrait only) highlights this driver, or stops highlighting them. While anyone
+// is highlighted, `highlight` is that driver as they are on screen.
+const DriverCard = ({driver, underStartersOrders, previewDriverCards, highlight, onTap}) => {
     if (!driver) return null;
     let className = 'drivercard driver' + driver.number;
     // An empty lane (no driver assigned) stays as a placeholder in the viewmodel but is
@@ -47,8 +50,23 @@ const DriverCard = ({driver, underStartersOrders, previewDriverCards}) => {
     // is the slot directly.
     const driverPosition = driver.position;
 
+    const tap = onTap && driver.driverId ? () => onTap(driver.driverId) : undefined;
+
+    if (highlight) {
+        const big = driver === highlight;
+        return (
+            <div className={`${className} ${big ? 'hl-big' : 'hl-small'}`} data-order={driverPosition} onClick={tap}
+                style={{ '--order': driverPosition, '--after': driverPosition > highlight.position ? 1 : 0 }}>
+                {big
+                    ? <HighlightedDriver driver={driver} />
+                    : <OtherDriver driver={driver} below={driverPosition > highlight.position}
+                        gap={highlight.gaps?.find(g => g.driver_id === driver.driverId)} />}
+            </div>
+        );
+    }
+
     return (
-        <div className={className} data-order={driverPosition}>
+        <div className={className} data-order={driverPosition} onClick={tap}>
 
             <div className="drivername emphasized">
                 <div>{driver.name}</div>
