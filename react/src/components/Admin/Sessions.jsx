@@ -165,7 +165,7 @@ const Sessions = () => {
                                         </button>
                                     )}
                                     {['Finished', 'InProgress'].includes(session.state) && (
-                                        <Link to={`${base}/results/${session.id}`} className="admin-btn-ghost admin-btn-sm" style={{ textDecoration: 'none' }}>
+                                        <Link to={`${base}/s/${session.id}`} className="admin-btn-ghost admin-btn-sm" style={{ textDecoration: 'none' }}>
                                             Results
                                         </Link>
                                     )}

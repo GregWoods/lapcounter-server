@@ -1,4 +1,4 @@
-// Shared by the Results page and the session home page.
+// Shared by the Results page (every session) and the session home page.
 
 export function posClass(pos) {
     if (!pos) return 'pos-dns';

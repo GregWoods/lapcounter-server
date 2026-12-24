@@ -1,4 +1,4 @@
-/* On top of Results.css: the columns Results doesn't have. */
+/* On top of Results.css: the columns only the session table has. */
 
 /* A driver's name opens their own page (#11). */
 .session-table .driver-link { color: inherit; text-decoration: underline; text-decoration-color: #555; text-underline-offset: 0.2em; }

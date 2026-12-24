@@ -1,4 +1,4 @@
-// Every race of one session (#160): the Results table, with a column for each race past,
+// Every race of one session (#160): a results table, with a column for each race past,
 // live and still to come. /m/<id>/s/<sessionId>, or /m/<id>/s for the current session.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams, useRouteLoaderData } from 'react-router-dom';

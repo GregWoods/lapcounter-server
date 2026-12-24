@@ -18,9 +18,9 @@ from sqlalchemy.exc import IntegrityError
 from settings import Settings
 from model import *
 from responsemodel import RaceSessionWithState, RaceSessionSummary
-from next_race import _build_race_setup, get_drivers_for_next_race_sql, assign_drivers_to_lanes, load_pending_race, load_current_race, find_pending_race, get_active_meeting, get_active_meeting_id, get_active_session, get_session_for_results, session_with_state, set_lane_enabled, sit_out_pending_lane, add_driver_to_pending_lineup, recalculate_meeting_driver_names, select_balanced_race_drivers, compute_session_progress, load_race_queue, remove_pending_races, queued_lanes, build_session_schedule, save_session_schedule, record_withdrawal, clear_withdrawal, session_skip_counts, set_driver_disqualified, clear_session_withdrawals, count_running_race, running_race_lineup
+from next_race import _build_race_setup, get_drivers_for_next_race_sql, assign_drivers_to_lanes, load_pending_race, load_current_race, find_pending_race, get_active_meeting, get_active_meeting_id, get_active_session, session_with_state, set_lane_enabled, sit_out_pending_lane, add_driver_to_pending_lineup, recalculate_meeting_driver_names, select_balanced_race_drivers, compute_session_progress, load_race_queue, remove_pending_races, queued_lanes, build_session_schedule, save_session_schedule, record_withdrawal, clear_withdrawal, session_skip_counts, set_driver_disqualified, clear_session_withdrawals, count_running_race, running_race_lineup
 from next_race import set_session_lane_car, session_lane_cars, rebuild_queue_behind_head, fill_empty_lanes
-from points import session_points_rows
+from points import session_points_rows, meeting_rankings
 import app_settings
 import session_races
 import cars as cars_module
@@ -1239,11 +1239,19 @@ def build_session_results(race_session, dbsession):
     }
 
 
-@app.get("/sessions/current/results")
-def get_current_session_results(dbsession: SessionDep):
-    # "current" = active session if there is one, else the most recently finished
-    # session (so results stay viewable after a meeting ends). Mirrors /races/current/.
-    return build_session_results(get_session_for_results(dbsession), dbsession)
+@app.get("/meetings/{meeting_id}/results")
+def get_meeting_results(meeting_id: int, dbsession: SessionDep):
+    """Every driver's place in every session of a meeting (#36)."""
+    meeting = dbsession.get(Meeting, meeting_id)
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    sessions = dbsession.exec(
+        select(RaceSession).where(RaceSession.meeting_id == meeting_id).order_by(RaceSession.id)
+    ).all()
+    return {
+        "sessions": [{"id": s.id, "session_type": s.session_type, "state": s.state} for s in sessions],
+        "drivers": meeting_rankings([build_session_results(s, dbsession) for s in sessions]),
+    }
 
 
 @app.get("/sessions/{session_id}/results")
