@@ -67,11 +67,12 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
-    white-space: nowrap;
+    min-width: 0;
+    padding: 0 2cqw;
     font-family: 'Selawik-SemiBold';
     font-size: min(15cqw, 13cqh);
 }
+.hl-name div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
 
 .hl-left { grid-area: left; display: flex; flex-direction: column; min-height: 0; }
 .hl-left .hl-photo { flex: none; height: min(45cqw, 40cqh); }

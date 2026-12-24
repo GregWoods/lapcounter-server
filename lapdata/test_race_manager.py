@@ -1278,6 +1278,16 @@ def test_a_rivals_penalty_does_not_change_your_gaps_until_you_cross():
     assert gaps(race, 2) == before
 
 
+def test_your_gaps_stay_as_they_were_once_you_finish():
+    race = new_race(target_laps=2, count_first_crossing=True, n_drivers=2)
+    cross(race, (1, 5.0), (2, 6.0), (1, 10.0))
+    assert race.drivers[1].finished
+    before = gaps(race, 1)
+    cross(race, (2, 11.5))
+
+    assert gaps(race, 1) == before == [behind(2, 1.0)]
+
+
 def test_no_gaps_after_a_recovery():
     race = gap_race()
     cross(race, (1, 5.0), (2, 6.0))

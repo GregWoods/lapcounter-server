@@ -59,7 +59,8 @@ const DriverCard = ({driver, underStartersOrders, previewDriverCards, highlight,
                 style={{ '--order': driverPosition, '--after': driverPosition > highlight.position ? 1 : 0 }}>
                 {big
                     ? <HighlightedDriver driver={driver} />
-                    : <OtherDriver driver={driver} gap={highlight.gaps?.find(g => g.driver_id === driver.driverId)} />}
+                    : <OtherDriver driver={driver} below={driverPosition > highlight.position}
+                        gap={highlight.gaps?.find(g => g.driver_id === driver.driverId)} />}
             </div>
         );
     }

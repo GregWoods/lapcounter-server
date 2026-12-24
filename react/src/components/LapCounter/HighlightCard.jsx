@@ -11,14 +11,14 @@ const CarImage = ({ src }) => (
 
 // Green for the driver's own fastest lap, purple for the fastest of the race.
 const timeClass = (time, driver) =>
-    (time === driver.bestLap ? (driver.isRaceFastestLap ? 'hl-race-best' : 'hl-best') : '');
+    (time != null && time === driver.bestLap ? (driver.isRaceFastestLap ? 'hl-race-best' : 'hl-best') : '');
 
 export function HighlightedDriver({ driver }) {
     const laps = driver.lapTimes ?? [];
     const { penaltyNotice } = driver;
     return (
         <>
-            <div className="hl-name emphasized">{driver.name}</div>
+            <div className="hl-name emphasized"><div>{driver.name}</div></div>
             <div className="hl-left">
                 <div className="hl-photo"><CarImage src={driver.carImgUrl} /></div>
                 <div className="hl-fastest">
@@ -50,8 +50,11 @@ export function HighlightedDriver({ driver }) {
     );
 }
 
-// lapdata's gap from the highlighted driver to this one: minus is ahead, plus behind.
-function Gap({ gap }) {
+// lapdata's gap from the highlighted driver to this one: minus is ahead, plus behind. It
+// dates from the highlighted driver's last lap, but the rows are in live order, so after a
+// pass it can be for the other side of them: show nothing until their next lap.
+function Gap({ gap, below }) {
+    if (gap && gap.behind !== below) return <span>–</span>;
     const sign = gap?.behind ? '+' : '−';
     if (gap?.laps) {
         return <><strong>{sign}{gap.laps}</strong><small>lap{gap.laps === 1 ? '' : 's'}</small></>;
@@ -60,12 +63,12 @@ function Gap({ gap }) {
     return <><span>{sign}{gap.seconds.toFixed(1)}</span><small>sec</small></>;
 }
 
-export function OtherDriver({ driver, gap }) {
+export function OtherDriver({ driver, gap, below }) {
     return (
         <>
             <div className="hl-photo"><CarImage src={driver.carImgUrl} /></div>
             <div className="hl-rowname emphasized"><div>{driver.name}</div></div>
-            <div className="hl-gap">{driver.finished ? <Flag /> : <Gap gap={gap} />}</div>
+            <div className="hl-gap">{driver.finished ? <Flag /> : <Gap gap={gap} below={below} />}</div>
         </>
     );
 }
