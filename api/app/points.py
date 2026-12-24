@@ -30,7 +30,7 @@ def session_points_rows(race_ids: list, driver_races: list, driver_names: dict,
     no position never started, and is listed under `dns`. A race with no stored results
     at all (its Finished race_state never reached the API) shows no positions.
 
-    Rows are in total-points order, as the Results page shows them. Each also carries its
+    Rows are in total-points order. Each also carries its
     place by points per race (add_average_ranking), for the session page."""
     positions = defaultdict(dict)
     dns = defaultdict(list)
@@ -77,3 +77,24 @@ def add_average_ranking(rows: list) -> None:
         row.update(avg_points=round(own[0], 3),
                    avg_position=1 + sum(1 for other in keys if other > own),
                    avg_position_tied=keys.count(own) > 1)
+
+
+def meeting_rankings(session_results: list) -> list:
+    """The drivers x sessions table (#36): each driver's place in each session, taken from
+    the sessions' own results as the session page shows them, so nothing is ranked here.
+    Points sessions use the place by points per race, Fastest Lap lapdata's position. Rows
+    are by name; a driver with no place in any session is left out."""
+    drivers = {}
+    for results in session_results:
+        fastest_lap = results["session_type"] == 'FastestLap'
+        for row in results["drivers"]:
+            position = row["position"] if fastest_lap else row["avg_position"]
+            if position is None:
+                continue
+            driver = drivers.setdefault(row["driver_id"], {
+                "driver_id": row["driver_id"], "driver_name": row["driver_name"], "places": {}})
+            driver["places"][str(results["session_id"])] = {
+                "position": position,
+                "tied": False if fastest_lap else row["avg_position_tied"],
+            }
+    return sorted(drivers.values(), key=lambda d: (d["driver_name"].casefold(), d["driver_id"]))

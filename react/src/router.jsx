@@ -120,32 +120,9 @@ const router = createBrowserRouter([
         },
             // The retired NextRace page (#161): old links and bookmarks get the session page.
             { path: "nextrace", loader: ({ params }) => redirect(`/m/${params.publicId}/s`) },
-        {
-            path: "results",
-            element: <Results />,
-            loader: async () => {
-                try {
-                    const res = await fetch(`${API_URL}/sessions/current/results`);
-                    if (!res.ok) return { races: [], drivers: [] };
-                    return res.json();
-                } catch {
-                    return { races: [], drivers: [] };
-                }
-            },
-        },
-        {
-            path: "results/:sessionId",
-            element: <Results />,
-            loader: async ({ params }) => {
-                try {
-                    const res = await fetch(`${API_URL}/sessions/${params.sessionId}/results`);
-                    if (!res.ok) return { races: [], drivers: [] };
-                    return res.json();
-                } catch {
-                    return { races: [], drivers: [] };
-                }
-            },
-        },
+        { path: "results", element: <Results /> },
+            // The old per-session Results tabs (#171): the session page has that now.
+            { path: "results/:sessionId", loader: ({ params }) => redirect(`/m/${params.publicId}/s/${params.sessionId}`) },
         {
             path: "register",
             element: <Register />,
@@ -157,7 +134,7 @@ const router = createBrowserRouter([
     redirectToActive("nextrace", "s"),
     redirectToActive("s"),
     redirectToActive("results"),
-    redirectToActive("results/:sessionId"),
+    redirectToActive("results/:sessionId", "s/:sessionId"),
     redirectToActive("register"),
     redirectToActive("racecontrol"),
     {

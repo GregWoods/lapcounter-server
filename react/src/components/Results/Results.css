@@ -96,46 +96,6 @@
     }
 }
 
-.session-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 14px;
-}
-
-.session-tab {
-    padding: 6px 18px;
-    border-radius: 6px;
-    border: 1px solid #444;
-    background: #1a1a1a;
-    color: #aaa;
-    text-decoration: none;
-    font-size: 0.95rem;
-    transition: background 0.15s, color 0.15s;
-}
-
-.session-tab:hover {
-    background: #2a2a2a;
-    color: #fff;
-}
-
-.session-tab--active {
-    background: #1a3f6a;
-    border-color: #1a7fd4;
-    color: #fff;
-}
-
-.session-tab--inprogress::after {
-    content: ' ●';
-    color: #4caf50;
-    font-size: 0.65rem;
-    vertical-align: middle;
-}
-
-.session-tab--notstarted {
-    opacity: 0.5;
-}
-
 .results-table {
     table-layout: fixed;
     width: max-content;
@@ -339,3 +299,12 @@
 .results-table tbody tr:hover .raced-cell {
     background: #1e1e1e;
 }
+
+/* The drivers x sessions table (#36). The column widths follow the content. */
+.results-table--meeting { table-layout: auto; }
+.results-table.results-table--meeting thead th.session-col { text-align: center; padding: 0; }
+.session-col a { display: block; min-width: 3.5em; padding: 6px 8px; color: #fff; text-decoration: none; }
+.session-col a span { display: block; font-size: 0.75em; font-weight: 400; color: #999; }
+.results-table--meeting .session-col--inprogress a::after { content: '●'; color: #4caf50; font-size: 0.65rem; }
+.results-table--meeting td.position-cell { text-align: center !important; padding: 8px !important; }
+.results-table--meeting .col-hover { background: #25344a; }

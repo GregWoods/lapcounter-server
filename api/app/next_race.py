@@ -370,27 +370,6 @@ def get_active_session(dbsession):
     raise HTTPException(status_code=404, detail="No active or upcoming sessions found for this meeting")
 
 
-def get_session_for_results(dbsession):
-    """Return the session whose results should be shown by default.
-
-    Prefers the active session (InProgress / NotStarted). Once a meeting is over
-    and every session is Finished, falls back to the most recently finished
-    session so results stay viewable after the session ends.
-    """
-    try:
-        return get_active_session(dbsession)
-    except HTTPException:
-        meeting_id = get_active_meeting_id(dbsession)
-        finished = dbsession.exec(
-            select(RaceSession)
-            .where(RaceSession.meeting_id == meeting_id, RaceSession.state == 'Finished')
-            .order_by(RaceSession.id.desc())
-        ).first()
-        if finished:
-            return finished
-        raise
-
-
 def compute_session_state(races) -> str:
     # An Abandoned race (#124) was replaced by another, so it says nothing about progress.
     races = [r for r in races if r.state != 'Abandoned']

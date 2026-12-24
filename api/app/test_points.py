@@ -2,7 +2,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from points import add_average_ranking, calculate_race_points, session_points_rows
+from points import add_average_ranking, calculate_race_points, meeting_rankings, session_points_rows
 
 F1 = json.dumps([25, 18, 15, 12, 10, 8, 6, 4, 2, 1])
 CLUB = json.dumps([10, 8, 6, 5, 4, 3])
@@ -122,3 +122,20 @@ class TestAverageRanking:
         rows = self.rows(Ann=(0, 1), Bob=(0, 0))
         assert self.places(rows) == {"Ann": (1, False), "Bob": (None, False)}
         assert rows["Bob"]["avg_points"] is None
+
+
+def test_meeting_rankings():
+    points = {"session_id": 1, "session_type": "Points", "drivers": [
+        {"driver_id": 2, "driver_name": "bo", "position": None, "avg_position": 1, "avg_position_tied": True},
+        {"driver_id": 1, "driver_name": "Al", "avg_position": 1, "avg_position_tied": True},
+        {"driver_id": 3, "driver_name": "Cy", "avg_position": None, "avg_position_tied": False},
+    ]}
+    fastest = {"session_id": 4, "session_type": "FastestLap", "drivers": [
+        {"driver_id": 1, "driver_name": "Al", "position": 2},
+        {"driver_id": 3, "driver_name": "Cy", "position": None},
+    ]}
+    assert meeting_rankings([points, fastest]) == [
+        {"driver_id": 1, "driver_name": "Al", "places": {
+            "1": {"position": 1, "tied": True}, "4": {"position": 2, "tied": False}}},
+        {"driver_id": 2, "driver_name": "bo", "places": {"1": {"position": 1, "tied": True}}},
+    ]
