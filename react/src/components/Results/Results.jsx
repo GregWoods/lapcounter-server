@@ -13,6 +13,7 @@ import './Results.css';
 // The API stores a result from the same race_state this page reacts to, so give it a moment.
 const REFETCH_DELAY_MS = 1500;
 const REFETCH_SPREAD_MS = 2000;
+const POLL_MS = 30000;   // catches anything no message announced, and retries a failed load
 
 function MeetingTable({ drivers, sessions, base, scrollRef, hovered, onHover }) {
     const columnClass = (session) => (session.id === hovered ? ' col-hover' : '');
@@ -97,19 +98,24 @@ export default function Results() {
 
     useEffect(() => {
         load();
+        // Not from a tab nobody is looking at: it catches up when it is shown again.
+        const poll = setInterval(() => { if (!document.hidden) load(); }, POLL_MS);
         const onShown = () => { if (!document.hidden) load(); };
         document.addEventListener('visibilitychange', onShown);
         return () => {
+            clearInterval(poll);
             clearTimeout(timerRef.current);
             document.removeEventListener('visibilitychange', onShown);
         };
     }, [load]);
 
-    const lastKeyRef = useRef(null);
-    const handleRaceState = (state) => {
-        const key = `${state.race_id}:${state.state}`;
-        if (lastKeyRef.current !== null && lastKeyRef.current !== key) reloadRef.current();
-        lastKeyRef.current = key;
+    // Places only change when a race finishes, or has been left behind for another.
+    const lastRaceRef = useRef(null);
+    const handleRaceState = ({ race_id, state }) => {
+        const last = lastRaceRef.current;
+        lastRaceRef.current = { race_id, state };
+        if (!last) return;
+        if (last.race_id !== race_id || (state === 'Finished' && last.state !== 'Finished')) reloadRef.current();
     };
 
     return (
@@ -126,9 +132,11 @@ export default function Results() {
             </div>
             {!data ? (
                 <p className="no-results">{failed ? 'Could not reach the server.' : 'Loading…'}</p>
-            ) : data.drivers.length === 0 ? (
-                <p className="no-results">No races completed yet.</p>
-            ) : (
+            ) : data.sessions.length === 0 ? (
+                <p className="no-results">No sessions yet.</p>
+            ) : (<>
+                {/* The column headers still show: they are the way to each session's page. */}
+                {data.drivers.length === 0 && <p className="no-results">No results yet.</p>}
                 <SplitColumns rows={data.drivers} wideView={wideView} renderTable={(rows, scrollRef) => (
                     <MeetingTable
                         drivers={rows}
@@ -139,7 +147,7 @@ export default function Results() {
                         onHover={setHovered}
                     />
                 )} />
-            )}
+            </>)}
         </div>
     );
 }

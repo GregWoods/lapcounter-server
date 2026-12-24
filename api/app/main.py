@@ -1248,9 +1248,25 @@ def get_meeting_results(meeting_id: int, dbsession: SessionDep):
     sessions = dbsession.exec(
         select(RaceSession).where(RaceSession.meeting_id == meeting_id).order_by(RaceSession.id)
     ).all()
+    # A Fastest Lap place is lapdata's, already stored: build_session_results would load every
+    # lap of the session to work out times this table doesn't show.
+    names = {md.driver_id: md.driver_name for md in dbsession.exec(
+        select(MeetingDriver).where(MeetingDriver.meeting_id == meeting_id)
+    ).all()}
+    stored = dbsession.exec(
+        select(SessionDriver).where(SessionDriver.session_id.in_(
+            [s.id for s in sessions if s.session_type == 'FastestLap']))
+    ).all()
+    results = [
+        {"session_id": s.id, "session_type": s.session_type, "drivers": [
+            {"driver_id": sd.driver_id, "driver_name": names[sd.driver_id], "position": sd.position}
+            for sd in stored if sd.session_id == s.id and sd.driver_id in names
+        ]} if s.session_type == 'FastestLap' else build_session_results(s, dbsession)
+        for s in sessions
+    ]
     return {
         "sessions": [{"id": s.id, "session_type": s.session_type, "state": s.state} for s in sessions],
-        "drivers": meeting_rankings([build_session_results(s, dbsession) for s in sessions]),
+        "drivers": meeting_rankings(results),
     }
 
 
