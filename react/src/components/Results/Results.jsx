@@ -4,8 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useRouteLoaderData } from 'react-router-dom';
 import { House } from 'lucide-react';
 import MqttSubscriber from '../MqttSubscriber.jsx';
-import SplitColumns from './SplitColumns.jsx';
-import ViewToggle from './ViewToggle.jsx';
 import { posClass, SESSION_TYPE_LABELS } from './resultsFormat.js';
 import { API_URL, MQTT_URL } from '../../endpoints.js';
 import './Results.css';
@@ -15,10 +13,10 @@ const REFETCH_DELAY_MS = 1500;
 const REFETCH_SPREAD_MS = 2000;
 const POLL_MS = 30000;   // catches anything no message announced, and retries a failed load
 
-function MeetingTable({ drivers, sessions, base, scrollRef, hovered, onHover }) {
+function MeetingTable({ drivers, sessions, base, hovered, onHover }) {
     const columnClass = (session) => (session.id === hovered ? ' col-hover' : '');
     return (
-        <div className="results-column" ref={scrollRef}>
+        <div className="results-column">
             <table className="results-table results-table--meeting">
                 <thead>
                     <tr>
@@ -66,7 +64,6 @@ export default function Results() {
     const base = `/m/${meeting.public_id}`;
     const [data, setData] = useState(null);      // { sessions, drivers }
     const [failed, setFailed] = useState(false);
-    const [wideView, setWideView] = useState(false);
     const [hovered, setHovered] = useState(null);   // the session column under the pointer
     const latestLoad = useRef(0);
 
@@ -119,7 +116,7 @@ export default function Results() {
     };
 
     return (
-        <div className="results-page">
+        <div className="results-page results-page--meeting">
             <MqttSubscriber
                 mqttHost={MQTT_URL}
                 onRaceStateMessage={handleRaceState}
@@ -128,7 +125,6 @@ export default function Results() {
             <div className="results-header">
                 <Link to={base} className="home-icon-link" title="Home"><House /></Link>
                 <h1>Results — {meeting.name}</h1>
-                {data?.drivers.length > 0 && <ViewToggle wideView={wideView} onToggle={() => setWideView(v => !v)} />}
             </div>
             {!data ? (
                 <p className="no-results">{failed ? 'Could not reach the server.' : 'Loading…'}</p>
@@ -137,16 +133,13 @@ export default function Results() {
             ) : (<>
                 {/* The column headers still show: they are the way to each session's page. */}
                 {data.drivers.length === 0 && <p className="no-results">No results yet.</p>}
-                <SplitColumns rows={data.drivers} wideView={wideView} renderTable={(rows, scrollRef) => (
-                    <MeetingTable
-                        drivers={rows}
-                        sessions={data.sessions}
-                        base={base}
-                        scrollRef={scrollRef}
-                        hovered={hovered}
-                        onHover={setHovered}
-                    />
-                )} />
+                <MeetingTable
+                    drivers={data.drivers}
+                    sessions={data.sessions}
+                    base={base}
+                    hovered={hovered}
+                    onHover={setHovered}
+                />
             </>)}
         </div>
     );
