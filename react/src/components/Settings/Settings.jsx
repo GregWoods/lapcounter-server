@@ -19,25 +19,42 @@ export default function Settings() {
 
     const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
+    // Wi-Fi and the meeting link are saved separately, so a problem with one can't lose the other.
+    // The powerbase isn't sent: Track hardware saves it, and this page's copy may be stale.
     const save = async (e) => {
         e.preventDefault();
         setStatus('Saving…');
-        try {
-            const res = await fetch(`${API_URL}/settings`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(form),
-            });
-            if (res.ok) {
-                setForm(await res.json());
-                setStatus('Saved');
-            } else {
-                const body = await res.json().catch(() => ({}));
-                setStatus(body.detail || 'Save failed');
-            }
-        } catch {
-            setStatus('Could not reach the server');
+        const { wifi_ssid, wifi_security, wifi_password } = form;
+        let url = form.public_base_url.trim();
+        if (url && !/^https?:\/\//i.test(url)) {
+            // No scheme typed: if it's the address this page is on, match it (so HTTPS stays HTTPS).
+            const samePage = url.split('/')[0].toLowerCase() === window.location.host;
+            url = `${samePage ? window.location.protocol : 'http:'}//${url}`;
         }
+        const parts = [
+            ['WiFi', { wifi_ssid, wifi_security, wifi_password }],
+            ['Meeting link', { public_base_url: url }],
+        ];
+        const failures = [];
+        for (const [name, changes] of parts) {
+            try {
+                const res = await fetch(`${API_URL}/settings`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(changes),
+                });
+                const body = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    // Take back only what was just saved, so a rejected value stays in its box.
+                    setForm(f => ({ ...f, ...Object.fromEntries(Object.keys(changes).map(k => [k, body[k]])) }));
+                } else {
+                    failures.push(`${name} not saved: ${body.detail || 'Save failed'}`);
+                }
+            } catch {
+                failures.push(`${name} not saved: could not reach the server`);
+            }
+        }
+        setStatus(failures.length ? failures.join('. ') : 'Saved');
     };
 
     return (
@@ -80,7 +97,7 @@ export default function Settings() {
                         </div>
                         <p className="admin-form-hint">Used for the meeting QR code. Left blank, it uses the Pi&apos;s HTTPS name if it has one, else the address the page was loaded from.</p>
                         <div className="admin-form-actions">
-                            <span className="admin-form-hint">{status}</span>
+                            <span className="admin-form-hint" role="status" style={status.includes('not saved') ? { color: '#ff6b6b', fontWeight: 700 } : undefined}>{status}</span>
                             <button type="submit" className="admin-btn-primary">Save</button>
                         </div>
                     </form>
