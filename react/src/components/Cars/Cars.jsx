@@ -61,7 +61,7 @@ function CarForm({ initial, options, onSave, onCancel }) {
         <form className="admin-form" onSubmit={handleSubmit}>
             <div className="admin-form-row">
                 <label>Name</label>
-                <input value={form.name} onChange={e => set('name', e.target.value)} placeholder="Green Porsche" required />
+                <input value={form.name} onChange={e => set('name', e.target.value)} required />
             </div>
             <div className="admin-form-row">
                 <label>Model</label>

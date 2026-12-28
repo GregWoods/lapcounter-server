@@ -56,7 +56,8 @@ export default function SessionForm({ initial, meetingId, onSave, onCancel, hasP
         // GPIO); a saved null stays null, which lapdata resolves the same way.
         timing_source: initial ? (initial.timing_source ?? null)
             : (timers.length > 1 ? timers[0].name : null),
-        scoring_points: initial ? parsePoints(initial.scoring_points) : DEFAULT_POINTS,
+        // A session with none saved gets the default. A started one shows what it has.
+        scoring_points: parsePoints(initial?.scoring_points) || (readOnly ? '' : DEFAULT_POINTS),
     }));
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
@@ -115,7 +116,7 @@ export default function SessionForm({ initial, meetingId, onSave, onCancel, hasP
             min_lap_time: form.min_lap_time || DEFAULT_MIN_LAP_TIME,
             timing_source: form.timing_source || null,
             scoring_method: isFastestLap ? 'FastestLap' : 'PositionPoints',
-            scoring_points: isFastestLap ? null : serializePoints(form.scoring_points),
+            scoring_points: isFastestLap ? null : serializePoints(form.scoring_points?.trim() ? form.scoring_points : DEFAULT_POINTS),
         };
         try {
             await onSave(payload);
@@ -154,7 +155,6 @@ export default function SessionForm({ initial, meetingId, onSave, onCancel, hasP
                     <input
                         value={form.scoring_points || ''}
                         onChange={e => set('scoring_points', e.target.value)}
-                        placeholder={DEFAULT_POINTS}
                     />
                 </div>
             )}

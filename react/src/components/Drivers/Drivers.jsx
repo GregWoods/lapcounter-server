@@ -29,7 +29,7 @@ function DriverForm({ initial, onSave, onCancel }) {
         <form className="admin-form" onSubmit={handleSubmit}>
             <div className="admin-form-row">
                 <label>First name</label>
-                <input value={form.first_name} onChange={e => set('first_name', e.target.value)} placeholder="Jake" required />
+                <input value={form.first_name} onChange={e => set('first_name', e.target.value)} required />
             </div>
             <div className="admin-form-row">
                 <label>Last name</label>

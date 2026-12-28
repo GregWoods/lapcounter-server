@@ -244,16 +244,17 @@ This keeps the principle intact in its useful form: *layers 2+ don't know which 
 
 The throttle-driven features above (fuel, a general per-car power vector, throttle profiles, rumble, KERS, CarID) and the per-driver cap in `docs/per-car-power-plan.md` remain unimplemented — capability advertising and the Safety Car power are the first real consumer of this design, built to unblock those two specifically. `ble/` still keeps parity with GPIO everywhere else, while the BLE swap itself gets validated on real hardware first.
 
-## ⚠️ The dev environment runs on the LXC (10.0.1.10), not locally
+## ⚠️ The dev environment runs on this box (`devbox`)
 
-**After EVERY edit, with no asking or offering first, sync it to the LXC** — this is Greg's standing instruction and he should never have to repeat it:
+The live development box is the machine holding this checkout (`devbox`, 10.0.40.14). The LXC at 10.0.1.10 is no longer used: don't copy anything to it.
 
-1. `scp -o ControlMaster=no -o ControlPath=none -o BatchMode=yes <file> 10.0.1.10:/root/lapcounter-server/<same path>` (the `-o` overrides are needed because Windows OpenSSH can't multiplex).
-2. Compare `sha256sum` local vs remote.
-3. New file in `database/migrations/`? Copying doesn't apply it — run `docker start -a migrate` on the LXC (see "Changing the schema"). Deleted or renamed a file? Remove the old one on the LXC too; its checkout is on `main` and isn't synced by git.
-4. Touched anything under `lapdata/`, `dbwriter/` or `ble/`? Restart that container there (`docker restart lapdata`, etc.); none of them hot-reload. `api` and `react` do. ⚠️ The LXC has the old **`docker-compose`** (1.29), not the `docker compose` plugin, so compose commands there are `docker-compose -f compose.dev.yaml ...`.
+The stack is `docker compose -f compose.dev.yaml`, run from this checkout with the source bind-mounted, so there is nothing to sync:
 
-The app is viewed at http://10.0.1.10:8088. The local Docker Desktop stack is not used.
+- `react` and `api` hot-reload. `lapdata`, `dbwriter` and `ble` don't: restart the container (`docker restart lapdata`; the default Layer 1 is `mocked-ble`).
+- New file in `database/migrations/`? Run `docker start -a migrate` (see "Changing the schema").
+- `node` and `npm` are not installed on the host.
+
+The app is viewed at http://10.0.40.14:8088.
 
 ## Development Commands
 
@@ -393,13 +394,13 @@ PostgreSQL with SQLModel ORM (no relationships defined yet, uses raw SQL for com
 
 ### Changing the schema
 
-Add a new numbered file to `database/migrations/` (`003-...`, `004-...`) and update `model.py` to match; `migrate` applies it on the next stack start (on the LXC: `docker-compose -f compose.dev.yaml up -d`, or `docker start -a migrate`). ⚠️ **Never edit a migration that has been applied** — its checksum is recorded, and a mismatch fails `migrate`. A migration numbered below one already applied fails too. Keeping `model.py` in step matters: SQLModel names every mapped column explicitly in its SELECTs, so one missing column takes out *all* of that table's endpoints with `UndefinedColumn`.
+Add a new numbered file to `database/migrations/` (`003-...`, `004-...`) and update `model.py` to match; `migrate` applies it on the next stack start (`docker compose -f compose.dev.yaml up -d`, or `docker start -a migrate`). ⚠️ **Never edit a migration that has been applied** — its checksum is recorded, and a mismatch fails `migrate`. A migration numbered below one already applied fails too. Keeping `model.py` in step matters: SQLModel names every mapped column explicitly in its SELECTs, so one missing column takes out *all* of that table's endpoints with `UndefinedColumn`.
 
 ### Rebuild the database
 There's no real data anywhere yet, so a rebuild is the normal way to start over:
 ```
 docker exec database psql -U lap -d lapcounter_server -c "DROP SCHEMA public CASCADE" -c "CREATE SCHEMA public"
-docker-compose -f compose.dev.yaml up -d      # migrate rebuilds it (stop lapdata/dbwriter/api first if they hold locks)
+docker compose -f compose.dev.yaml up -d      # migrate rebuilds it (stop lapdata/dbwriter/api first if they hold locks)
 docker exec api python sampledata.py          # optional demo data, plus session 2's race queue
 ```
 `sampledata.py` runs `database/sampledata.sql` and then generates session 2's queue in Python (see #33 below); loading the `.sql` alone with `psql` leaves no queue. A database built by the old builders (tables but no `schema_migrations`) is refused by `migrate` with these same instructions.

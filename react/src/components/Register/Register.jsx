@@ -104,7 +104,6 @@ const Register = () => {
                                 type="text"
                                 value={firstName}
                                 onChange={e => setFirstName(e.target.value)}
-                                placeholder="Jake"
                                 autoFocus
                                 autoComplete="given-name"
                                 required
@@ -117,7 +116,6 @@ const Register = () => {
                                 type="text"
                                 value={lastName}
                                 onChange={e => setLastName(e.target.value)}
-                                placeholder="Woods"
                                 autoComplete="family-name"
                             />
                             {error && <p className="register-error">{error}</p>}
