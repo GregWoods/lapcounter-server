@@ -25,7 +25,7 @@ export default function MeetingForm({ initial, onSave, onCancel }) {
         <form className="admin-form" onSubmit={handleSubmit}>
             <div className="admin-form-row">
                 <label>Name</label>
-                <input value={form.name} onChange={e => set('name', e.target.value)} placeholder="Village Hall Grand Prix" required />
+                <input value={form.name} onChange={e => set('name', e.target.value)} required />
             </div>
             <div className="admin-form-row">
                 <label>Date</label>
